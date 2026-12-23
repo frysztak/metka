@@ -4,13 +4,15 @@ import {
   createDocument,
   createElement,
   getBounds,
+  getCanvasSize,
   getCenter,
   getElement,
   type LabelElement,
   LIMITS,
 } from '@/lib/label'
+import { clampElement } from '@/lib/label/limits'
 import { m } from '@/paraglide/messages'
-import { addElementOfType, duplicateSelected, setVisibleRect } from './commands'
+import { addElementOfType, duplicateSelected, getVisibleRange, setVisibleRect } from './commands'
 import { EditorStore } from './model/store'
 
 const open = (elements: LabelElement[]) =>
@@ -77,4 +79,46 @@ test('the position of a rotated element is the edge that is seen', () => {
   setVisibleRect(store, 'a', { height: 6 })
   expect(bounds()).toMatchObject({ x: 2, y: 5, width: 6, height: 20 })
   expect(getElement(store.document, 'a')).toMatchObject({ width: 20, height: 6 })
+})
+
+test('on the smallest labels new elements stay on the label and apart from each other', () => {
+  const sizes = [
+    { shape: 'rect', width: 40, height: 12 },
+    { shape: 'rect', width: 20, height: 10 },
+    { shape: 'tape', width: 40, height: 12, autoLength: false },
+  ] as const
+  for (const size of sizes) {
+    const store = new EditorStore({
+      document: createDocument(size, []),
+      onChange: () => undefined,
+      reflow: (document) => document,
+      load: () => null,
+    })
+    for (let i = 0; i < 8; i++) addElementOfType(store, i % 2 ? 'qr' : 'shape')
+    const { elements, label } = store.document
+    const canvas = getCanvasSize(label)
+    const places = elements.map(({ x, y }) => `${x} ${y}`)
+    expect(new Set(places).size).toBe(8)
+    for (const { x, y, width, height } of elements) {
+      expect(Math.min(x, y)).toBeGreaterThanOrEqual(0)
+      expect(x + width).toBeLessThanOrEqual(canvas.width)
+      expect(y + height).toBeLessThanOrEqual(canvas.height)
+    }
+  }
+})
+
+test('the ends of the range of a rotated element can be reached and read back', () => {
+  for (const rotation of [0, 37, 90, 180, 270]) {
+    const element = createElement('shape', { x: 10, y: 10, width: 300, height: 10, rotation })
+    const store = open([element])
+    for (const axis of ['x', 'y'] as const) {
+      const { min, max } = getVisibleRange(element, axis)
+      for (const value of [min, max, 3.456]) {
+        setVisibleRect(store, element.id, { [axis]: value })
+        const changed = getElement(store.document, element.id)
+        expect(changed && clampElement(changed)).toBe(changed)
+        expect(changed && getBounds(changed)[axis]).toBeCloseTo(value, 2)
+      }
+    }
+  }
 })

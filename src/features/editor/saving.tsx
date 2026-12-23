@@ -20,10 +20,14 @@ import type { Autosave, AutosaveState } from '@/lib/autosave'
 import { getCanvasSize, getElement, type LabelDocument } from '@/lib/label'
 import { getLayerName } from '@/lib/label/names'
 import { prepareLabel } from '@/lib/label/render'
-import { queryClient, trpc } from '@/lib/trpc'
+import { withTimeout } from '@/lib/open-label'
+import { queryClient, trpc, trpcClient } from '@/lib/trpc'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
+import { getLocale } from '@/paraglide/runtime'
 import { useDocument, useEditorContext } from './context'
+import { saveAsNew, type SavedCopy } from './save-as-new'
+import type { CopyState } from './use-copy'
 import { getSaveFailure, type SaveFailure } from './save-errors'
 import { getSaveProblem, isTemporary, type SaveProblem, SaveRetry } from './save-retry'
 
@@ -32,6 +36,14 @@ export type SaveState = AutosaveState<LabelDocument>
 /** How often to look for the server while something is wrong, and otherwise. */
 const CHECK_AGAIN_MS = 4000
 const CHECK_MS = 30_000
+/** The server answers this at once, but a slow network may be busy with a large label. */
+const HEALTH_TIMEOUT_MS = 10_000
+/** Saving takes so long that the server may be away. */
+const SLOW_SAVE_MS = 5000
+
+/** Stays the reason until something has been saved, whatever is changed. */
+const isLasting = (failure: SaveFailure | null) =>
+  isTemporary(failure) || failure?.kind === 'deleted'
 
 export interface Saving {
   server: ServerState
@@ -47,20 +59,30 @@ export function useSaving(autosave: Autosave<LabelDocument>, state: SaveState): 
     setSeen(state)
     if (state.status === 'error') setFailure(getSaveFailure(state.error))
     // Otherwise the banner would vanish for a moment with every new attempt.
-    else if (state.status !== 'saving' || !isTemporary(failure)) setFailure(null)
+    else if (state.status !== 'saving' || !isLasting(failure)) setFailure(null)
   }
   const hasFailed = isTemporary(failure)
   const [retry] = useState(() => new SaveRetry())
-  const health = useQuery(
-    trpc.health.queryOptions(undefined, {
+  const [isSlow, setSlow] = useState(false)
+  const isWaiting = state.status === 'saving'
+  if (isSlow && !isWaiting) setSlow(false)
+  const health = useQuery({
+    ...trpc.health.queryOptions(undefined, {
       retry: false,
       staleTime: 0,
       refetchInterval: (query) =>
-        hasFailed || query.state.status === 'error' ? CHECK_AGAIN_MS : CHECK_MS,
+        hasFailed || isSlow || query.state.status === 'error' ? CHECK_AGAIN_MS : CHECK_MS,
       // Somebody may wait for the server in another tab.
-      refetchIntervalInBackground: hasFailed,
+      refetchIntervalInBackground: hasFailed || isSlow,
     }),
-  )
+    // Without a limit a server that has vanished would never be noticed.
+    queryFn: ({ signal }) =>
+      withTimeout(
+        HEALTH_TIMEOUT_MS,
+        (own) => trpcClient.health.query(undefined, { signal: own }),
+        signal,
+      ),
+  })
   // The query forgets it while it tries again.
   const [lastError, setLastError] = useState(health.error)
   if (health.error && health.error !== lastError) setLastError(health.error)
@@ -68,16 +90,19 @@ export function useSaving(autosave: Autosave<LabelDocument>, state: SaveState): 
   const { refetch, dataUpdatedAt: workedAt } = health
 
   useEffect(() => {
-    if (state.status === 'saved') retry.saved()
-    if (state.status !== 'error' || !isTemporary(getSaveFailure(state.error))) return
-    retry.failed(Date.now())
-    // Tells at once whether the server is the problem.
-    void refetch()
-  }, [retry, state, refetch])
+    if (!isWaiting) return undefined
+    const timer = setTimeout(() => {
+      setSlow(true)
+      void refetch()
+    }, SLOW_SAVE_MS)
+    return () => clearTimeout(timer)
+  }, [isWaiting, refetch])
   useEffect(() => {
-    if (server !== 'ok') retry.serverFailed()
-    else if (state.status === 'error' && hasFailed && retry.isDue(workedAt)) void autosave.retry()
-  }, [autosave, retry, state, hasFailed, server, workedAt])
+    const next = retry.follow({ state, server, workedAt, now: Date.now() })
+    // Tells at once whether the server is the problem.
+    if (next === 'check') void refetch()
+    if (next === 'save') void autosave.retry()
+  }, [autosave, retry, state, server, workedAt, refetch])
   return { server, failure }
 }
 
@@ -156,16 +181,43 @@ const problemTexts: Record<Exclude<SaveProblem, 'deleted'>, () => string> = {
   refused: m.editor_save_refused,
 }
 
+const DELETED: SaveFailure = { kind: 'deleted' }
+
 interface SaveBannerProps extends Saving {
   state: SaveState
+  autosave: Autosave<LabelDocument>
+  copy: CopyState
+  /** When the opened copy was saved. */
+  copyDate: number
   name: string
   onRetry: () => void
 }
 
-export function SaveBanner({ state, server, failure, name, onRetry }: SaveBannerProps) {
+export function SaveBanner(props: SaveBannerProps) {
+  const { copy, copyDate } = props
+  return (
+    <>
+      {copy === 'unconfirmed' && (
+        <Banner>
+          {m.editor_copy_unconfirmed({
+            date: new Date(copyDate).toLocaleString(getLocale(), {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }),
+          })}
+        </Banner>
+      )}
+      <ProblemBanner {...props} />
+    </>
+  )
+}
+
+function ProblemBanner(props: SaveBannerProps) {
+  const { state, server, name, onRetry } = props
+  const failure = props.copy === 'deleted' ? DELETED : props.failure
   const problem = getSaveProblem(state.status, failure, server)
   if (problem === null) return null
-  if (problem === 'deleted') return <DeletedBanner name={name} />
+  if (problem === 'deleted') return <DeletedBanner name={name} autosave={props.autosave} />
   if (failure?.kind === 'invalid' && failure.elementId !== null) {
     return <InvalidElementBanner id={failure.elementId} />
   }
@@ -213,23 +265,27 @@ function InvalidElementBanner({ id }: { id: string }) {
 }
 
 /** The label was deleted on another device while it was open here. */
-function DeletedBanner({ name }: { name: string }) {
-  const document = useDocument()
+function DeletedBanner(props: { name: string; autosave: Autosave<LabelDocument> }) {
+  const { name, autosave } = props
+  const { store } = useEditorContext()
   const navigate = useNavigate()
-  const create = useMutation(
-    trpc.labels.create.mutationOptions({
-      onError: showMutationError,
-      onSuccess: async (label) => {
-        void queryClient.invalidateQueries(trpc.labels.list.pathFilter())
-        await navigate({
-          to: '/labels/$labelId',
-          params: { labelId: label.id },
-          replace: true,
-          ignoreBlocker: true,
-        })
-      },
-    }),
-  )
+  // After a failure half way the same label is used again, or there would be two.
+  const created = useRef<SavedCopy | null>(null)
+  const create = useMutation({
+    mutationFn: () => saveAsNew({ name, created, getDocument: () => store.document }),
+    onError: showMutationError,
+    onSuccess: async (id) => {
+      // Everything is in the new label. Leaving must not try to save the old one.
+      autosave.discard()
+      void queryClient.invalidateQueries(trpc.labels.list.pathFilter())
+      await navigate({
+        to: '/labels/$labelId',
+        params: { labelId: id },
+        replace: true,
+        ignoreBlocker: true,
+      })
+    },
+  })
   return (
     <Banner
       action={
@@ -238,7 +294,7 @@ function DeletedBanner({ name }: { name: string }) {
           size="sm"
           className="text-foreground max-lg:h-11"
           disabled={create.isPending}
-          onClick={() => create.mutate({ name, document })}
+          onClick={() => create.mutate()}
         >
           {m.editor_save_as_new()}
         </Button>

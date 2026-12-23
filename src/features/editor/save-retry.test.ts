@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { ServerState } from '@/components/layout/server-state'
 import type { SaveFailure } from './save-errors'
+import { DocumentProblemError } from '@/lib/labels'
 import { getRetryDelay, getSaveProblem, isTemporary, SaveRetry } from './save-retry'
 
 const temporary: SaveFailure[] = [{ kind: 'unreachable' }, { kind: 'server-error' }]
@@ -67,4 +68,24 @@ test('a promise to save later is made only where saving is repeated', () => {
     'unwritable',
   ])
   expect(getSaveProblem('conflict', null, 'unreachable')).toBe(null)
+})
+
+test('what the editor does as saving fails and the server comes and goes', () => {
+  const retry = new SaveRetry()
+  const failed = { status: 'error', error: new Error('no connection') } as const
+  const follow = (
+    state: Parameters<SaveRetry['follow']>[0]['state'],
+    server: ServerState,
+    [workedAt, now]: [number, number],
+  ) => retry.follow({ state, server, workedAt, now })
+  // Checks the server at once, and only once for each failure.
+  expect(follow(failed, 'ok', [500, 1000])).toBe('check')
+  expect(follow(failed, 'ok', [500, 1100])).toBe(null)
+  expect(follow(failed, 'unreachable', [500, 2000])).toBe(null)
+  expect(follow(failed, 'ok', [6000, 6000])).toBe('save')
+  expect(follow({ status: 'saving' }, 'ok', [6000, 6001])).toBe(null)
+  expect(follow({ status: 'saved' }, 'ok', [9000, 9000])).toBe(null)
+  // Nothing to repeat if the server has refused the label itself.
+  const refused = new DocumentProblemError({ code: 'too-large', elementId: null })
+  expect(follow({ status: 'error', error: refused }, 'ok', [9999, 9000])).toBe(null)
 })

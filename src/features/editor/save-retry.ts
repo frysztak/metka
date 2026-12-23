@@ -1,7 +1,7 @@
 /** What happens after saving has failed: when it is repeated, and what the user is told. */
 import type { ServerState } from '@/components/layout/server-state'
 import type { AutosaveState } from '@/lib/autosave'
-import type { SaveFailure } from './save-errors'
+import { getSaveFailure, type SaveFailure } from './save-errors'
 
 const RETRY_MS = 4000
 const MAX_RETRY_MS = 60_000
@@ -9,6 +9,9 @@ const MAX_RETRY_MS = 60_000
 /** Saving is repeated without the user. After any other failure the same would happen again. */
 export const isTemporary = (failure: SaveFailure | null): boolean =>
   failure?.kind === 'unreachable' || failure?.kind === 'server-error'
+
+/** Sending the same again would fail again, but a changed document may be fine. */
+export const isAboutDocument = (error: unknown): boolean => !isTemporary(getSaveFailure(error))
 
 /**
  * Pause before saving again after a number of failures in a row while the server seemed to work. The
@@ -23,6 +26,25 @@ export class SaveRetry {
   #failures = 0
   #failedAt: number | null = null
   #retryAt = 0
+  #seen: AutosaveState<unknown> | null = null
+
+  /** Call whenever something of this has changed. Returns what to do now. */
+  follow(current: {
+    state: AutosaveState<unknown>
+    server: ServerState
+    workedAt: number
+    now: number
+  }): 'check' | 'save' | null {
+    const { state, server, workedAt, now } = current
+    const isNew = state !== this.#seen
+    this.#seen = state
+    const hasFailed = state.status === 'error' && isTemporary(getSaveFailure(state.error))
+    if (isNew && state.status === 'saved') this.saved()
+    if (isNew && hasFailed) this.failed(now)
+    if (server !== 'ok') this.serverFailed()
+    if (isNew && hasFailed) return 'check'
+    return hasFailed && server === 'ok' && this.isDue(workedAt) ? 'save' : null
+  }
 
   failed(now: number): void {
     this.#failures++

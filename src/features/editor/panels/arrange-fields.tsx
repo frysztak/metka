@@ -23,7 +23,7 @@ import {
   rotateElements,
 } from '@/lib/label'
 import { m } from '@/paraglide/messages'
-import { alignSelected, distributeSelected, setVisibleRect } from '../commands'
+import { alignSelected, distributeSelected, getVisibleRange, setVisibleRect } from '../commands'
 import { useEditor, useEditorContext } from '../context'
 import { Group, IconButton, InsetLengthInput, PlainNumberInput } from '../fields'
 import { getShared } from '../model/shared'
@@ -47,8 +47,7 @@ export function PositionFields({ id }: { id: string }) {
           letter="X"
           aria-label={m.editor_position_x()}
           value={visible.x}
-          min={-1000}
-          max={1000}
+          {...getVisibleRange(element, 'x')}
           disabled={element.locked}
           onChange={change('x')}
         />
@@ -56,8 +55,7 @@ export function PositionFields({ id }: { id: string }) {
           letter="Y"
           aria-label={m.editor_position_y()}
           value={visible.y}
-          min={-1000}
-          max={1000}
+          {...getVisibleRange(element, 'y')}
           disabled={element.locked}
           onChange={change('y')}
         />

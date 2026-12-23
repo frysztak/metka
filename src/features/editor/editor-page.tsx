@@ -7,44 +7,46 @@ import { Spinner } from '@/components/ui/spinner'
 import type { LabelDocument } from '@/lib/label'
 import { prepareLabel } from '@/lib/label/render'
 import { labelQueryOptions } from '@/lib/labels'
+import { trpc } from '@/lib/trpc'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { LabelEditor } from './label-editor'
+import type { OpenedLabel } from './use-copy'
 import { isNotFound } from './save-errors'
-
-interface OpenLabel {
-  id: string
-  revision: number
-  document: LabelDocument
-}
 
 /** Loads a label and opens it. Give it `key={id}`. */
 export function EditorPage({ id }: { id: string }) {
-  const query = useQuery(labelQueryOptions(id))
-  // Something older may be in the cache. It is only used if the server does not answer.
-  const isCurrent = query.isFetchedAfterMount || query.isError
-  const loaded = isCurrent ? query.data : undefined
-  const [opened, setOpened] = useState<OpenLabel | null>(null)
+  const { data: loaded, error, refetch } = useQuery(labelQueryOptions(id))
+  // Saving and renaming update it. Loading is up to the query above.
+  const { data: current } = useQuery(trpc.labels.get.queryOptions({ id }, { enabled: false }))
+  const [opened, setOpened] = useState<OpenedLabel | null>(null)
 
   useEffect(() => {
     // Later answers do not matter: from here on the editor has the document.
     if (!loaded || opened) return undefined
     let isActive = true
+    const { label, isConfirmed } = loaded
     const open = (document: LabelDocument) => {
-      if (isActive) setOpened({ id: loaded.id, revision: loaded.revision, document })
+      if (isActive) setOpened({ ...label, document, isConfirmed })
     }
-    prepareLabel(loaded.document).then(open, () => open(loaded.document))
+    prepareLabel(label.document).then(open, () => open(label.document))
     return () => {
       isActive = false
     }
   }, [loaded, opened])
 
   if (opened) {
-    return <LabelEditor label={opened} name={query.data?.name ?? ''} />
+    return (
+      <LabelEditor
+        // Another revision from the server is opened from scratch.
+        key={opened.revision}
+        label={opened}
+        name={current?.name ?? opened.name}
+        onReplace={setOpened}
+      />
+    )
   }
-  if (query.isError && !query.data) {
-    return <LoadError error={query.error} onRetry={() => void query.refetch()} />
-  }
+  if (error) return <LoadError error={error} onRetry={() => void refetch()} />
   return (
     <div className="flex h-dvh items-center justify-center gap-2 text-sm text-muted-foreground">
       <Spinner aria-hidden="true" />

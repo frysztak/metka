@@ -3,6 +3,7 @@ import {
   createCanvas,
   getRasterSize,
   renderLabel,
+  tintWhite,
   toMonochrome,
   traceLabelShape,
 } from '@/lib/label/render'
@@ -42,8 +43,7 @@ function getRaster(document: LabelDocument, dpi: number, version: number): Offsc
   toMonochrome(pixels)
   // The paper gets its colour here. Blending the dots over it (`multiply`) while clipped to a rounded
   // shape draws nothing at all on some graphics cards.
-  const { data } = pixels
-  for (let i = 0; i < data.length; i += 4) if (data[i] !== 0) data.set(PREVIEW_PAPER, i)
+  tintWhite(pixels, PREVIEW_PAPER)
   context.putImageData(pixels, 0, 0)
   raster = { document, dpi, version, canvas }
   return canvas

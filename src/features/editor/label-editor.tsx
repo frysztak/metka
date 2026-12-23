@@ -39,7 +39,9 @@ import type { EditorDialog } from './dialogs/types'
 import { DesktopLayout, desktopInsets } from './layouts/desktop-layout'
 import { MobileLayout, mobileInsets, shortInsets } from './layouts/mobile-layout'
 import { EditorStore } from './model/store'
+import { isAboutDocument } from './save-retry'
 import { ConflictDialog, LeaveGuard, SaveBanner, useSaving } from './saving'
+import { type OpenedLabel, useCopy } from './use-copy'
 import { type RunShortcut, useEditorKeyboard } from './use-keyboard'
 
 const GRID_KEY = 'metka-editor-grid'
@@ -61,14 +63,15 @@ function readShowGrid(): boolean {
 }
 
 interface LabelEditorProps {
-  /** Read on the first render only; give the component `key={label.id}`. */
-  label: { id: string; revision: number; document: LabelDocument }
+  /** Read on the first render only; give the component a `key`. */
+  label: OpenedLabel
   name: string
+  onReplace: (label: OpenedLabel) => void
 }
 
 /** The editor for a label whose document has been through `prepareLabel`. */
-export function LabelEditor({ label, name }: LabelEditorProps) {
-  const { autosave, state: saveState } = useLabelAutosave(label)
+export function LabelEditor({ label, name, onReplace }: LabelEditorProps) {
+  const { autosave, state: saveState } = useLabelAutosave(label, { isAboutDocument })
   const [store] = useState(
     () =>
       new EditorStore({
@@ -80,6 +83,7 @@ export function LabelEditor({ label, name }: LabelEditorProps) {
       }),
   )
   const saving = useSaving(autosave, saveState)
+  const copy = useCopy({ label, autosave, saveState, onReplace })
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const isShort = useMediaQuery('(max-height: 500px)')
   const [dialog, setDialog] = useState<EditorDialog | null>(null)
@@ -270,7 +274,17 @@ export function LabelEditor({ label, name }: LabelEditorProps) {
     saveState,
     canSave: saving.server === 'ok',
     onRetry,
-    banner: <SaveBanner state={saveState} {...saving} name={name} onRetry={onRetry} />,
+    banner: (
+      <SaveBanner
+        copy={copy}
+        copyDate={label.updatedAt}
+        autosave={autosave}
+        state={saveState}
+        {...saving}
+        name={name}
+        onRetry={onRetry}
+      />
+    ),
     canvas: (
       <EditorCanvas
         ref={canvas}

@@ -19,7 +19,10 @@ export type AutosaveState<Doc> =
 export interface AutosaveOptions<Doc> {
   /** Revision of the document that editing starts from. */
   revision: number
-  save: (document: Doc, baseRevision: number) => Promise<SaveResult<Doc>>
+  /** `signal`: this attempt is given up, see `retry`. */
+  save: (document: Doc, baseRevision: number, signal: AbortSignal) => Promise<SaveResult<Doc>>
+  /** Whether an error is about the document itself, so that sending it again is pointless. */
+  isAboutDocument?: (error: unknown) => boolean
   delayMs?: number
   /** Whether two documents have the same content. Default: they are the same value. */
   isSame?: (a: Doc, b: Doc) => boolean
@@ -31,6 +34,7 @@ export class Autosave<Doc> {
   #pending: { document: Doc } | null = null
   #timer: ReturnType<typeof setTimeout> | undefined
   #running: Promise<void> | null = null
+  #attempt: AbortController | null = null
   /** Sent since the last answer, without learning whether the server has saved them. */
   readonly #unconfirmed = new Set<Doc>()
   /** Grows with `discard`, so that an attempt from before does not bring its document back. */
@@ -68,7 +72,19 @@ export class Autosave<Doc> {
     await this.#running
   }
 
-  readonly retry = (): Promise<void> => this.flush()
+  /** Sends again at once. An attempt that is still waiting for its answer is given up. */
+  readonly retry = async (): Promise<void> => {
+    if (this.#attempt) {
+      this.#attempt.abort()
+      await this.#running
+    }
+    await this.flush()
+  }
+
+  /** Of the last state that is known to be on the server. */
+  get revision(): number {
+    return this.#revision
+  }
 
   /** Resolves a conflict in favour of the local document. */
   readonly overwrite = async (): Promise<void> => {
@@ -103,10 +119,12 @@ export class Autosave<Doc> {
       const attempt = this.#pending
       const generation = this.#generation
       this.#pending = null
+      const controller = new AbortController()
+      this.#attempt = controller
       this.#setState({ status: 'saving' })
       try {
         // oxlint-disable-next-line no-await-in-loop -- one after the other, each needs the revision
-        const result = await this.#options.save(attempt.document, this.#revision)
+        const result = await this.#save(attempt.document, controller.signal)
         if (result.status === 'saved') {
           this.#revision = result.revision
           this.#unconfirmed.clear()
@@ -124,13 +142,21 @@ export class Autosave<Doc> {
       } catch (error) {
         if (generation !== this.#generation) continue
         this.#unconfirmed.add(attempt.document)
-        // Newer changes made in the meantime replace the failed ones.
+        // Newer changes made in the meantime replace the failed ones, and may be the remedy.
+        const isRemedied = this.#pending !== null && this.#options.isAboutDocument?.(error)
+        if (isRemedied) continue
         this.#pending ??= attempt
         this.#setState({ status: 'error', error })
         return
+      } finally {
+        this.#attempt = null
       }
     }
     if (this.#state.status === 'saving') this.#setState({ status: 'saved' })
+  }
+
+  #save(document: Doc, signal: AbortSignal): Promise<SaveResult<Doc>> {
+    return this.#options.save(document, this.#revision, signal)
   }
 
   #isSame(a: Doc, b: Doc): boolean {

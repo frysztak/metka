@@ -25,6 +25,7 @@ import {
   type ReorderTarget,
   rotateElementsBy,
   roundMm,
+  RANGES,
   setElementRect,
 } from '@/lib/label'
 import { createLocalizedElement } from '@/lib/label/names'
@@ -34,31 +35,57 @@ import { alignToEachOther, distributeElements } from './model/arrange'
 import type { EditorStore } from './model/store'
 import { followTextHeight } from './model/text-box'
 
-/** New elements that would lie exactly on another one are moved by this. */
-const CASCADE = 2
+/** How far new elements are moved to not lie exactly on another one. The smaller, the more fit. */
+const CASCADE_STEPS = [2, 1, 0.5]
 
-const isNear = (a: Point, b: Point) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5
+/** Hardly distinguishable places. */
+const isNear = (a: Point, b: Point) => Math.abs(a.x - b.x) < 0.49 && Math.abs(a.y - b.y) < 0.49
+
+/** Places for something of length `size`, from `start` in steps and at most `margin` to the edge. */
+function getPlaces(start: number, size: number, length: number, margin: number, step: number) {
+  // Something too long has to cover the whole length.
+  const [a, b] = [margin, length - margin - size]
+  const [min, max] = [Math.min(a, b), Math.max(a, b)]
+  const count = Math.ceil(length / step)
+  return Array.from({ length: 2 * count + 1 }, (_, index) =>
+    roundMm(start + (index - count) * step),
+  )
+    .filter((at) => at === start || (at >= min && at <= max))
+    .map((at) => ({ at, steps: Math.round((at - start) / step) }))
+}
 
 function cascade(document: LabelDocument, element: LabelElement): LabelElement {
   const canvas = getCanvasSize(document.label)
-  let { x, y } = element
+  const { width, height } = element
   // Of any type: in the middle of the label they differ in size, but not in their centre. A frame or
   // background is meant to have something on it.
   const others = document.elements.filter(
     (other) =>
       !other.hidden && (other.width < canvas.width * 0.9 || other.height < canvas.height * 0.9),
   )
-  const isTaken = () => {
+  const isFree = ({ x, y }: Point) => {
     const placed = { ...element, x, y }
-    return others.some(
+    return !others.some(
       (other) => isNear(getCenter(other), getCenter(placed)) || isNear(other, placed),
     )
   }
-  while (isTaken() && x + CASCADE < canvas.width && y + CASCADE < canvas.height) {
-    x = roundMm(x + CASCADE)
-    y = roundMm(y + CASCADE)
+  if (isFree(element)) return element
+  for (const margin of new Set([document.label.safeMargin, 0])) {
+    for (const step of CASCADE_STEPS) {
+      const ys = getPlaces(element.y, height, canvas.height, margin, step)
+      const places = getPlaces(element.x, width, canvas.width, margin, step).flatMap((x) =>
+        ys.map((y) => ({
+          x: x.at,
+          y: y.at,
+          // Diagonally down to the right first, then whatever is close.
+          order: x.steps === y.steps && x.steps > 0 ? x.steps - 1000 : Math.hypot(x.steps, y.steps),
+        })),
+      )
+      const free = places.toSorted((a, b) => a.order - b.order).find(isFree)
+      if (free) return { ...element, x: free.x, y: free.y }
+    }
   }
-  return { ...element, x, y }
+  return element
 }
 
 /** Tells the user if the server would not take a document of this size. Text alone never is. */
@@ -211,6 +238,13 @@ export function setVisibleRect(
       y: roundMm(resized.y + target.y - to.y),
     })
   })
+}
+
+/** Which left (or top) edges `setVisibleRect` can reach: the limits are about the box itself. */
+export function getVisibleRange(element: LabelElement, axis: 'x' | 'y') {
+  const offset = getBounds(element)[axis] - element[axis]
+  const [min, max] = RANGES.position
+  return { min: roundMm(min + offset), max: roundMm(max + offset) }
 }
 
 export function removeSelected(store: EditorStore): void {

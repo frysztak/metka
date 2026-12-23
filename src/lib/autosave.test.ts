@@ -165,3 +165,60 @@ test('discarded changes are never sent', async () => {
   expect(calls).toEqual(['b'])
   expect(autosave.getState().status).toBe('saved')
 })
+
+test('a change that may remedy a failure is sent once, without waiting for another', async () => {
+  const calls: string[] = []
+  const autosave: Autosave<string> = new Autosave<string>({
+    revision: 1,
+    isAboutDocument: (error) => error instanceof RangeError,
+    save: async (document, base) => {
+      calls.push(document)
+      if (document === 'too large') {
+        autosave.schedule('smaller')
+        throw new RangeError()
+      }
+      return saved(base + 1)
+    },
+  })
+  autosave.schedule('too large')
+  await autosave.flush()
+  expect(calls).toEqual(['too large', 'smaller'])
+  expect(autosave.getState().status).toBe('saved')
+})
+
+test('after a failure of the server a newer change waits for the next attempt', async () => {
+  const calls: string[] = []
+  const autosave: Autosave<string> = new Autosave<string>({
+    revision: 1,
+    isAboutDocument: () => false,
+    save: async (document) => {
+      calls.push(document)
+      if (document === 'a') autosave.schedule('b')
+      throw new Error('offline')
+    },
+  })
+  autosave.schedule('a')
+  await autosave.flush()
+  expect(calls).toEqual(['a'])
+  expect(autosave.getState().status).toBe('error')
+  autosave.discard()
+})
+
+test('trying again gives up an attempt that is not answered', async () => {
+  let attempts = 0
+  const autosave = new Autosave<string>({
+    revision: 1,
+    save: (_document, base, signal) =>
+      ++attempts > 1
+        ? Promise.resolve(saved(base + 1))
+        : new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('Aborted')))
+          }),
+  })
+  autosave.schedule('a')
+  void autosave.flush()
+  await autosave.retry()
+  expect(attempts).toBe(2)
+  expect(autosave.getState().status).toBe('saved')
+  expect(autosave.revision).toBe(2)
+})
