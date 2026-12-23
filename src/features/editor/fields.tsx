@@ -29,12 +29,13 @@ interface IconButtonProps extends ComponentProps<typeof Button> {
   tooltipSide?: 'top' | 'bottom' | 'left' | 'right'
 }
 
-/** Button without text: the label is announced, and shown when hovering. */
+/** The label is announced, and shown when hovering. */
 export function IconButton({
   label,
   icon: Icon,
   shortcut,
   tooltipSide = 'bottom',
+  children,
   ...props
 }: IconButtonProps) {
   return (
@@ -43,6 +44,7 @@ export function IconButton({
         render={
           <Button variant="ghost" size="icon-sm" aria-label={label} {...props}>
             <Icon strokeWidth={1.75} />
+            {children}
           </Button>
         }
       />
@@ -208,7 +210,7 @@ export function InsetLengthInput({
   ...props
 }: Omit<NumberInputProps, 'format' | 'parse' | 'step'> & { letter: string }) {
   return (
-    <div className="relative">
+    <div className="relative" title={props['aria-label']}>
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center font-mono text-[13px] text-muted-foreground"
@@ -309,7 +311,7 @@ export function Segments<Value extends string>(props: SegmentsProps<Value>) {
           value={value}
           aria-label={Icon ? label : undefined}
           title={Icon ? label : undefined}
-          className="flex h-7.5 cursor-default items-center justify-center rounded-sm px-2 text-[13px] text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:bg-background data-checked:font-medium data-checked:text-foreground data-checked:shadow-xs max-lg:h-9.5"
+          className="flex h-7.5 cursor-default items-center justify-center rounded-sm px-2 text-[13px] text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:bg-background data-checked:font-medium data-checked:text-foreground data-checked:shadow-xs max-lg:h-11"
         >
           {Icon ? <Icon className="size-4" strokeWidth={1.75} /> : label}
         </Radio.Root>
@@ -334,7 +336,12 @@ export function SwitchField(props: {
           <span className="font-normal text-muted-foreground">{props.description}</span>
         )}
       </label>
-      <Switch id={id} checked={props.checked ?? false} onCheckedChange={props.onChange} />
+      <Switch
+        id={id}
+        checked={props.checked ?? false}
+        className="max-lg:after:-inset-y-3.5"
+        onCheckedChange={props.onChange}
+      />
     </div>
   )
 }

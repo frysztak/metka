@@ -39,7 +39,7 @@ import type { EditorDialog } from './dialogs/types'
 import { DesktopLayout, desktopInsets } from './layouts/desktop-layout'
 import { MobileLayout, mobileInsets, shortInsets } from './layouts/mobile-layout'
 import { EditorStore } from './model/store'
-import { ConflictDialog, LeaveGuard, SaveBanner, useServer } from './saving'
+import { ConflictDialog, LeaveGuard, SaveBanner, useSaving } from './saving'
 import { type RunShortcut, useEditorKeyboard } from './use-keyboard'
 
 const GRID_KEY = 'metka-editor-grid'
@@ -79,7 +79,7 @@ export function LabelEditor({ label, name }: LabelEditorProps) {
         showGrid: readShowGrid(),
       }),
   )
-  const isReachable = useServer(autosave, saveState)
+  const saving = useSaving(autosave, saveState)
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const isShort = useMediaQuery('(max-height: 500px)')
   const [dialog, setDialog] = useState<EditorDialog | null>(null)
@@ -268,11 +268,9 @@ export function LabelEditor({ label, name }: LabelEditorProps) {
   const layout = {
     label: { id: label.id, name },
     saveState,
-    isReachable,
+    canSave: saving.server === 'ok',
     onRetry,
-    banner: (
-      <SaveBanner state={saveState} isReachable={isReachable} name={name} onRetry={onRetry} />
-    ),
+    banner: <SaveBanner state={saveState} {...saving} name={name} onRetry={onRetry} />,
     canvas: (
       <EditorCanvas
         ref={canvas}

@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { type RefObject, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
+import { getIconName, getIconSearchText } from '@/lib/label/icon-names'
 import { iconCatalogue, type IconGroup, iconGroups } from '@/lib/label/icons'
 import { matchesSearch } from '@/lib/text'
 import { m } from '@/paraglide/messages'
+import { useMediaQuery } from '../context'
 import { IconGraphic } from '../panels/type-fields'
 import { DialogFrame } from './dialog-frame'
 
@@ -20,37 +22,47 @@ const groupNames: Record<IconGroup, () => string> = {
   home: m.editor_icons_home,
   tech: m.editor_icons_tech,
   shipping: m.editor_icons_shipping,
-  living: m.editor_icons_living,
+  people: m.editor_icons_people,
+  nature: m.editor_icons_nature,
 }
 
 export function IconDialog({ open, onOpenChange, current, onPick }: IconDialogProps) {
+  const search = useRef<HTMLInputElement>(null)
+  // On touch screens the keyboard would cover the icons.
+  const isTouch = useMediaQuery('(pointer: coarse)')
   return (
     <DialogFrame
       open={open}
       onOpenChange={onOpenChange}
       title={m.editor_icons_title()}
       className="h-150 sm:max-w-140"
+      initialFocus={isTouch ? undefined : search}
     >
-      <IconGrid current={current} onPick={onPick} />
+      <IconGrid searchRef={search} current={current} onPick={onPick} />
     </DialogFrame>
   )
 }
 
-function IconGrid({ current, onPick }: Pick<IconDialogProps, 'current' | 'onPick'>) {
+function IconGrid(
+  props: Pick<IconDialogProps, 'current' | 'onPick'> & {
+    searchRef: RefObject<HTMLInputElement | null>
+  },
+) {
+  const { current, onPick } = props
   const [search, setSearch] = useState('')
   const groups = iconGroups
     .map((group) => ({
       group,
       icons: iconCatalogue.filter(
         ({ id, group: own }) =>
-          own === group &&
-          matchesSearch(`${id.replaceAll('-', ' ')} ${groupNames[group]()}`, search),
+          own === group && matchesSearch(`${getIconSearchText(id)} ${groupNames[group]()}`, search),
       ),
     }))
     .filter(({ icons }) => icons.length > 0)
   return (
     <div className="flex flex-col gap-4 px-6 py-5">
       <Input
+        ref={props.searchRef}
         type="search"
         value={search}
         placeholder={m.editor_icons_search()}
@@ -69,8 +81,8 @@ function IconGrid({ current, onPick }: Pick<IconDialogProps, 'current' | 'onPick
               <button
                 key={id}
                 type="button"
-                aria-label={id.replaceAll('-', ' ')}
-                title={id.replaceAll('-', ' ')}
+                aria-label={getIconName(id) ?? id}
+                title={getIconName(id) ?? id}
                 aria-pressed={id === current}
                 onClick={() => onPick(id)}
                 className="flex h-11 items-center justify-center rounded-md outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-primary aria-pressed:text-primary-foreground"

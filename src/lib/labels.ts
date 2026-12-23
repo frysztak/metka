@@ -1,6 +1,7 @@
 /** Queries and hooks for labels, shared by the home screen, the editor and the print dialog. */
-import { createTRPCClient, httpLink } from '@trpc/client'
+import { createTRPCClient, httpLink, TRPCClientError } from '@trpc/client'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { z } from 'zod'
 import { Autosave } from './autosave'
 import {
   type DocumentProblem,
@@ -9,7 +10,7 @@ import {
   type LabelDocument,
 } from './label'
 import type { AppRouter } from '@/server/trpc/router'
-import { queryClient, trpc } from './trpc'
+import { queryClient, trpc, trpcClient } from './trpc'
 
 /**
  * Document of a label in a list, for its thumbnail. The revision is part of the key, so the answer
@@ -23,9 +24,79 @@ export function labelThumbnailOptions(label: { id: string; revision: number }) {
   )
 }
 
-/** Current state of a label, for opening it. Always asks the server. */
+/** Current state of a label, for opening it. Asks the server; without it, takes the newest known. */
 export function labelQueryOptions(id: string) {
-  return trpc.labels.get.queryOptions({ id }, { staleTime: 0, refetchOnWindowFocus: false })
+  return {
+    ...trpc.labels.get.queryOptions({ id }, { staleTime: 0, refetchOnWindowFocus: false }),
+    queryFn: () => loadLabel(id),
+  }
+}
+
+async function loadLabel(id: string) {
+  const answer = await trpcClient.labels.get.query({ id }).catch((error: unknown) => {
+    // The server has answered, e.g. that the label was deleted.
+    if (error instanceof TRPCClientError && error.data) throw error
+    return { error }
+  })
+  const known = await findKnownLabel(id)
+  if ('error' in answer) {
+    if (known) return known
+    throw answer.error
+  }
+  // Without the server the service worker answers with what it was last asked for, while a thumbnail
+  // may have loaded a later state.
+  const isOutdated = known !== null && known.revision > answer.revision
+  if (!isOutdated) return answer
+  const isServerThere = await trpcClient.health.query().then(
+    () => true,
+    () => false,
+  )
+  return isServerThere ? answer : known
+}
+
+/** Thumbnails ask for a certain revision, so what they have got is stored separately. */
+async function findKnownLabel(id: string) {
+  const [inMemory] = queryClient
+    .getQueriesData<Awaited<ReturnType<typeof trpcClient.labels.get.query>>>(
+      trpc.labels.get.pathFilter(),
+    )
+    .flatMap(([, label]) => (label?.id === id ? [label] : []))
+    .toSorted((a, b) => b.revision - a.revision)
+  const stored = Math.max(0, ...(await getStoredRevisions(id)))
+  if (stored <= (inMemory?.revision ?? 0)) return inMemory ?? null
+  // Answered by the service worker.
+  const label = await trpcClient.labels.get.query({ id, revision: stored }).catch(() => null)
+  return label ?? inMemory ?? null
+}
+
+const storedInputSchema = z.object({ id: z.string(), revision: z.int() })
+
+/** Revisions of a label among the requests of thumbnails that the service worker has stored. */
+export function parseStoredRevision(url: string, id: string): number | null {
+  const { pathname, searchParams } = new URL(url)
+  if (!pathname.endsWith('/labels.get')) return null
+  try {
+    const input = storedInputSchema.safeParse(JSON.parse(searchParams.get('input') ?? 'null'))
+    return input.data?.id === id ? input.data.revision : null
+  } catch {
+    return null
+  }
+}
+
+async function getStoredRevisions(id: string): Promise<number[]> {
+  // Only in secure contexts, like service workers.
+  if (!('caches' in window)) return []
+  try {
+    const names = await caches.keys()
+    const requests = await Promise.all(
+      names
+        .filter((name) => name.startsWith('metka-trpc'))
+        .map(async (name) => (await caches.open(name)).keys()),
+    )
+    return requests.flat().flatMap(({ url }) => parseStoredRevision(url, id) ?? [])
+  } catch {
+    return []
+  }
 }
 
 /** The document breaks the rules of the server, so it was not even sent. */

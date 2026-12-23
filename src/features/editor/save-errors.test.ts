@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { createTRPCClient, httpLink } from '@trpc/client'
 import { checkAnswer, DocumentProblemError } from '@/lib/labels'
 import type { AppRouter } from '@/server/trpc/router'
-import { getRetryDelay, getSaveFailure } from './save-errors'
+import { getSaveFailure } from './save-errors'
 
 /** What the real client makes of an answer. */
 async function failWith(answer: () => Promise<Response>): Promise<unknown> {
@@ -37,7 +37,6 @@ test('tells a refusal from a server that is away', async () => {
   expect(await kindOf(html(413))).toBe('too-large')
   expect(await kindOf(html(403))).toBe('refused')
   expect(await kindOf(api('BAD_REQUEST', 400))).toBe('refused')
-  expect(await kindOf(api('INTERNAL_SERVER_ERROR', 500))).toBe('refused')
   expect(await kindOf(api('NOT_FOUND', 404))).toBe('deleted')
 })
 
@@ -48,8 +47,9 @@ test('knows the element that cannot be saved', () => {
   expect(getSaveFailure(tooLarge)).toEqual({ kind: 'too-large' })
 })
 
-test('waits longer after every failure', () => {
-  expect([1, 2, 3, 4, 5, 6, 7, 50].map(getRetryDelay)).toEqual([
-    0, 8000, 16_000, 32_000, 60_000, 60_000, 60_000, 60_000,
-  ])
+test('an error of the server itself says nothing about the label', async () => {
+  expect(await kindOf(api('INTERNAL_SERVER_ERROR', 500))).toBe('server-error')
+  expect(await kindOf(api('SERVICE_UNAVAILABLE', 503))).toBe('server-error')
+  expect(await kindOf(api('TOO_MANY_REQUESTS', 429))).toBe('server-error')
+  expect(await kindOf(html(503))).toBe('unreachable')
 })

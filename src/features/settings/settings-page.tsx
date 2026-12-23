@@ -343,11 +343,14 @@ function ActionRow({ icon, label, disabled, onClick }: ActionRowProps) {
 }
 
 function ServerStatus() {
-  const { health, isOffline } = useServerHealth()
-  const text = isOffline
-    ? m.settings_server_unreachable()
-    : health.data
-      ? m.settings_server_ok({ version: health.data.sqlite })
-      : m.settings_server_checking()
+  const { health, state } = useServerHealth()
+  const text =
+    state === 'unwritable'
+      ? m.shell_unwritable()
+      : state === 'unreachable'
+        ? m.settings_server_unreachable()
+        : health.data
+          ? m.settings_server_ok({ version: health.data.sqlite })
+          : m.settings_server_checking()
   return <span className="text-right text-muted-foreground">{text}</span>
 }

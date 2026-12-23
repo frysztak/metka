@@ -1,10 +1,19 @@
 import type { FontId, FontWeight, TextLikeElement } from '../schema'
 import { pointsToMm } from '../units'
 
+export interface TextInk {
+  left: number
+  right: number
+  ascent: number
+  descent: number
+}
+
 /** Text widths and font metrics as multiples of the font size, so they hold at any scale. */
 export interface TextMeasurer {
   width(text: string, font: FontId, weight: FontWeight): number
   metrics(font: FontId, weight: FontWeight): { ascent: number; descent: number }
+  /** How far the letters themselves reach from the start of the baseline, also beyond their width. */
+  ink?(text: string, font: FontId, weight: FontWeight): TextInk
 }
 
 export type TextStyle = Pick<

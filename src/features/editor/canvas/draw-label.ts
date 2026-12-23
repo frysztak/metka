@@ -6,10 +6,11 @@ import {
   toMonochrome,
   traceLabelShape,
 } from '@/lib/label/render'
+import { drawPlaceholders } from './draw-placeholders'
 import type { View } from '../model/viewport'
 
 /** Colour of the paper in the print preview, so that it is not mistaken for the design. */
-const PREVIEW_PAPER = '#f4f4f0'
+const PREVIEW_PAPER = [0xf4, 0xf4, 0xf0] as const
 
 interface DrawOptions {
   view: View
@@ -27,7 +28,7 @@ let raster: {
   canvas: OffscreenCanvas
 } | null = null
 
-/** Exactly the dots that are printed. Kept, since scrolling and zooming do not change them. */
+/** Exactly the dots that are printed, black on paper. Kept, since scrolling and zooming do not change them. */
 function getRaster(document: LabelDocument, dpi: number, version: number): OffscreenCanvas {
   if (raster?.document === document && raster.dpi === dpi && raster.version === version) {
     return raster.canvas
@@ -39,6 +40,10 @@ function getRaster(document: LabelDocument, dpi: number, version: number): Offsc
   renderLabel(document, context, { pixelsPerMm: pixelsPerMm(dpi), dpi, monochromeImages: true })
   const pixels = context.getImageData(0, 0, width, height)
   toMonochrome(pixels)
+  // The paper gets its colour here. Blending the dots over it (`multiply`) while clipped to a rounded
+  // shape draws nothing at all on some graphics cards.
+  const { data } = pixels
+  for (let i = 0; i < data.length; i += 4) if (data[i] !== 0) data.set(PREVIEW_PAPER, i)
   context.putImageData(pixels, 0, 0)
   raster = { document, dpi, version, canvas }
   return canvas
@@ -58,6 +63,7 @@ export function drawLabel(
   context.translate(Math.round(view.x * ratio), Math.round(view.y * ratio))
   if (!preview) {
     renderLabel(document, context, { pixelsPerMm: scale, dpi, clip: true })
+    drawPlaceholders(context, document, { scale, ratio })
     return
   }
   const image = getRaster(document, dpi, options.resourceVersion)
@@ -65,9 +71,6 @@ export function drawLabel(
   context.save()
   traceLabelShape(context, document.label, scale)
   context.clip()
-  context.fillStyle = PREVIEW_PAPER
-  context.fillRect(0, 0, width * scale, height * scale)
-  context.globalCompositeOperation = 'multiply'
   // Enlarged dots stay sharp squares; reduced ones have to be averaged.
   context.imageSmoothingEnabled = scale < pixelsPerMm(dpi)
   context.imageSmoothingQuality = 'high'

@@ -25,7 +25,7 @@ export function SegmentedControl<Value extends string>({
         <Radio.Root
           key={option.value}
           value={option.value}
-          className="flex h-7.5 cursor-default items-center justify-center rounded-sm px-2 text-[13px] text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:bg-background data-checked:font-medium data-checked:text-foreground data-checked:shadow-xs"
+          className="flex h-7.5 cursor-default items-center justify-center rounded-sm px-2 text-[13px] text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:bg-background data-checked:font-medium data-checked:text-foreground data-checked:shadow-xs pointer-coarse:h-11"
         >
           {option.label}
         </Radio.Root>

@@ -6,9 +6,11 @@ import {
   Layers2Icon,
   LockIcon,
   LockOpenIcon,
+  type LucideIcon,
   MinusIcon,
   PlusIcon,
   RotateCwIcon,
+  ScanIcon,
   Trash2Icon,
   TriangleAlertIcon,
 } from 'lucide-react'
@@ -33,6 +35,7 @@ import { useDocument, useEditor, useEditorContext, useSelectedElements } from '.
 import { ElementMenuItems } from '../element-menu'
 import { IconButton } from '../fields'
 import { toPercent } from '../model/viewport'
+import type { ShortcutId } from '../shortcuts'
 import { useIssues } from '../use-issues'
 
 const bar =
@@ -99,7 +102,7 @@ export function MobileSelectionToolbar() {
   if (selected.length === 0 && !isMultiSelect) return null
   const isLocked = selected.length > 0 && selected.every((element) => element.locked)
   const button =
-    'h-10 w-11 rounded-md text-background hover:bg-background/15 hover:text-background dark:hover:bg-background/15 [&_svg]:size-4.5!'
+    'size-11 rounded-md text-background hover:bg-background/15 hover:text-background dark:hover:bg-background/15 [&_svg]:size-4.5!'
   return (
     <div
       role="toolbar"
@@ -165,8 +168,29 @@ export function MobileSelectionToolbar() {
   )
 }
 
-const toggle =
-  'px-2.5 text-[13px] font-normal aria-pressed:bg-primary aria-pressed:text-primary-foreground'
+/** Button with an icon, and its text next to it where the canvas is wide enough. */
+function ViewButton(props: {
+  icon: LucideIcon
+  label: string
+  shortcut: ShortcutId
+  isPressed?: boolean
+  onClick: () => void
+}) {
+  return (
+    <IconButton
+      icon={props.icon}
+      label={props.label}
+      shortcut={props.shortcut}
+      tooltipSide="top"
+      size="sm"
+      aria-pressed={props.isPressed}
+      className="px-2.5 text-[13px] font-normal aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+      onClick={props.onClick}
+    >
+      <span className="hidden @min-[600px]:inline">{props.label}</span>
+    </IconButton>
+  )
+}
 
 export function ZoomToolbar() {
   const { store } = useEditorContext()
@@ -199,35 +223,27 @@ export function ZoomToolbar() {
         onClick={() => store.zoomStep(1)}
       />
       {divider}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="text-[13px] font-normal"
+      <ViewButton
+        icon={ScanIcon}
+        label={m.editor_zoom_fit()}
+        shortcut="zoom-fit"
         onClick={() => store.zoomToFit()}
-      >
-        {m.editor_zoom_fit()}
-      </Button>
+      />
       {divider}
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-pressed={showGrid}
-        className={toggle}
+      <ViewButton
+        icon={Grid3x3Icon}
+        label={m.editor_grid()}
+        shortcut="grid"
+        isPressed={showGrid}
         onClick={() => store.setShowGrid(!showGrid)}
-      >
-        <Grid3x3Icon strokeWidth={1.75} />
-        {m.editor_grid()}
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-pressed={isPreview}
-        className={toggle}
+      />
+      <ViewButton
+        icon={ContrastIcon}
+        label={m.editor_preview()}
+        shortcut="preview"
+        isPressed={isPreview}
         onClick={() => store.setPreview(!isPreview)}
-      >
-        <ContrastIcon strokeWidth={1.75} />
-        {m.editor_preview()}
-      </Button>
+      />
     </div>
   )
 }
@@ -247,7 +263,7 @@ export function IssuesButton({ className }: { className?: string }) {
             variant="outline"
             aria-label={m.editor_issues_count({ count: issues.length })}
             className={cn(
-              'absolute z-10 h-10 gap-1.5 bg-background px-3 text-[13px] tabular-nums shadow-[0_2px_8px_rgb(0_0_0/0.06)] dark:bg-background',
+              'z-10 h-10 gap-1.5 bg-background px-3 text-[13px] tabular-nums shadow-[0_2px_8px_rgb(0_0_0/0.06)] dark:bg-background',
               hasError ? 'text-destructive' : 'text-amber-700 dark:text-amber-400',
               className,
             )}

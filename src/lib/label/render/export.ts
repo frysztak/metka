@@ -3,9 +3,11 @@ import type { ContentContext } from '../content'
 import type { LabelDocument } from '../schema'
 import { getCanvasSize } from '../size'
 import { mmToPoints } from '../units'
+import { DEFAULT_DPI } from './canvas'
 import { canvasMeasurer } from './fonts'
 import { getRasterSize, prepareLabel, type RasterOptions, renderToCanvas } from './pixels'
 import { setPngResolution } from './png'
+import { buildScene } from './scene'
 import { buildSvg, type SvgOptions } from './svg'
 
 export const exportResolutions = [203, 300, 600] as const
@@ -64,5 +66,12 @@ export async function labelToSvg(
   options: ContentContext & Pick<SvgOptions, 'dpi' | 'background'> = {},
 ): Promise<string> {
   const document = await prepareLabel(source, options)
-  return buildSvg(document, { ...options, measurer: canvasMeasurer, isStrict: true })
+  const all = { dpi: DEFAULT_DPI, ...options, measurer: canvasMeasurer, isStrict: true }
+  const texts = buildScene(document, all)
+    .flatMap(({ items }) => items)
+    .filter((item) => item.kind === 'text')
+  // Large, and only needed here.
+  const outline =
+    texts.length === 0 ? undefined : await (await import('./outline')).createOutliner(texts)
+  return buildSvg(document, { ...all, outline })
 }

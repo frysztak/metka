@@ -12,7 +12,7 @@ import { SaveStatus, type SaveState } from './saving'
 export interface HeaderProps {
   label: { id: string; name: string }
   saveState: SaveState
-  isReachable: boolean
+  canSave: boolean
   onRetry: () => void
 }
 
@@ -42,11 +42,11 @@ export function UndoRedoButtons({ className }: { className?: string }) {
   )
 }
 
-export function EditorHeader({ label, saveState, isReachable, onRetry }: HeaderProps) {
+export function EditorHeader({ label, saveState, canSave, onRetry }: HeaderProps) {
   const { openDialog } = useEditorContext()
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
-      <Link to="/" aria-label={m.nav_labels()} className="shrink-0">
+      <Link to="/" aria-label={`metka — ${m.nav_labels()}`} className="shrink-0">
         <Logo />
       </Link>
       <span aria-hidden="true" className="text-border-strong">
@@ -59,7 +59,7 @@ export function EditorHeader({ label, saveState, isReachable, onRetry }: HeaderP
         <span aria-hidden="true" className="text-ring">
           /
         </span>
-        <NameField id={label.id} name={label.name} disabled={!isReachable} />
+        <NameField id={label.id} name={label.name} disabled={!canSave} />
       </nav>
       <SaveStatus state={saveState} onRetry={onRetry} />
       <div className="ml-2 flex gap-0.5 text-muted-foreground">

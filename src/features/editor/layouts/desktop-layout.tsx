@@ -18,11 +18,11 @@ export function DesktopLayout(props: HeaderProps & { canvas: ReactNode; banner: 
         <LeftPanel />
         <main
           aria-label={m.editor_canvas()}
-          className="relative min-w-0 flex-1 bg-zinc-50 dark:bg-zinc-900"
+          className="@container relative min-w-0 flex-1 bg-zinc-50 dark:bg-zinc-900"
         >
           {canvas}
           <SelectionToolbar />
-          <IssuesButton className="top-4 right-4" />
+          <IssuesButton className="absolute top-4 right-4" />
           <ZoomToolbar />
         </main>
         <PropertiesPanel />

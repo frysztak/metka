@@ -3,7 +3,6 @@ import { useNavigate } from '@tanstack/react-router'
 import { TagIcon } from 'lucide-react'
 import {
   Command,
-  CommandDialog,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -11,6 +10,7 @@ import {
   CommandList,
   CommandShortcut,
 } from '@/components/ui/command'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { getSizeName } from '@/lib/label/names'
 import { matchesSearch } from '@/lib/text'
 import { trpc } from '@/lib/trpc'
@@ -31,41 +31,46 @@ export function SearchDialog({ open, onOpenChange, labelId }: SearchDialogProps)
   const labels = useQuery(trpc.labels.list.queryOptions({ sort: 'updated' }, { enabled: open }))
   const others = labels.data?.filter((label) => label.id !== labelId) ?? []
   return (
-    <CommandDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={m.shortcuts_search()}
-      description={m.editor_search_labels()}
-    >
-      <Command
-        filter={(_value, search, keywords) => Number(matchesSearch(keywords?.[0] ?? '', search))}
+    // Not `CommandDialog`: its title stays in the page, for screen readers, while it is closed.
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className="top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0"
       >
-        <CommandInput placeholder={m.editor_search_labels()} />
-        <CommandList>
-          <CommandEmpty>
-            {labels.isPending ? m.editor_loading() : m.editor_no_results()}
-          </CommandEmpty>
-          <CommandGroup heading={m.nav_labels()}>
-            {others.map((label) => (
-              <CommandItem
-                key={label.id}
-                value={label.id}
-                keywords={[label.name]}
-                onSelect={() => {
-                  onOpenChange(false)
-                  void navigate({ to: '/labels/$labelId', params: { labelId: label.id } })
-                }}
-              >
-                <TagIcon />
-                <span className="truncate">{label.name}</span>
-                <CommandShortcut className="tracking-normal whitespace-nowrap">
-                  {getSizeName(label, units)}
-                </CommandShortcut>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        </CommandList>
-      </Command>
-    </CommandDialog>
+        <DialogTitle className="sr-only">{m.shortcuts_search()}</DialogTitle>
+        <DialogDescription className="sr-only">{m.editor_search_labels()}</DialogDescription>
+        <Command
+          className="pointer-coarse:[&_[data-slot=input-group]]:h-11!"
+          filter={(_value, search, keywords) => Number(matchesSearch(keywords?.[0] ?? '', search))}
+        >
+          <CommandInput placeholder={m.editor_search_labels()} />
+          <CommandList>
+            <CommandEmpty>
+              {labels.isPending ? m.editor_loading() : m.editor_no_results()}
+            </CommandEmpty>
+            <CommandGroup heading={m.nav_labels()}>
+              {others.map((label) => (
+                <CommandItem
+                  key={label.id}
+                  value={label.id}
+                  className="pointer-coarse:min-h-11"
+                  keywords={[label.name]}
+                  onSelect={() => {
+                    onOpenChange(false)
+                    void navigate({ to: '/labels/$labelId', params: { labelId: label.id } })
+                  }}
+                >
+                  <TagIcon />
+                  <span className="truncate">{label.name}</span>
+                  <CommandShortcut className="tracking-normal whitespace-nowrap">
+                    {getSizeName(label, units)}
+                  </CommandShortcut>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </DialogContent>
+    </Dialog>
   )
 }

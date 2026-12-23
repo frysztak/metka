@@ -25,7 +25,13 @@ export {
   type LabelFont,
   loadAllFonts,
 } from './fonts'
-export { areImagesLoaded, ensureImagesLoaded, imageElementFromFile, retainImages } from './images'
+export {
+  areImagesLoaded,
+  ensureImagesLoaded,
+  imageElementFromFile,
+  getLoadedImage,
+  retainImages,
+} from './images'
 export { getLabelIssues, type IssueCode, type IssueOptions, type LabelIssue } from './issues'
 export { type MonochromeOptions, type Pixels, rotatePixels, toMonochrome } from './monochrome'
 export {

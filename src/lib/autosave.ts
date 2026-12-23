@@ -11,7 +11,7 @@ export type AutosaveState<Doc> =
   | { status: 'saved' }
   /** There are changes that are waiting or being sent. */
   | { status: 'saving' }
-  /** The last attempt failed. It is repeated after the next change and by `retry`. */
+  /** The last attempt failed. Repeated after the next change and by `retry`, nothing else. */
   | { status: 'error'; error: unknown }
   /** Changed elsewhere. Nothing is saved until `overwrite` or `acceptCurrent` is called. */
   | { status: 'conflict'; current: { revision: number; document: Doc } }

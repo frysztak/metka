@@ -4,7 +4,7 @@
  */
 import { type ContentContext, resolveText } from '../content'
 import { type FontId, fontIds, type FontWeight, isTextLike, type LabelDocument } from '../schema'
-import type { TextMeasurer } from './text-layout'
+import type { TextInk, TextMeasurer } from './text-layout'
 
 export interface LabelFont {
   id: FontId
@@ -116,6 +116,7 @@ export async function ensureFontsLoaded(
   // Widths measured with a fallback font are wrong from now on, even if only one font has arrived.
   widths.clear()
   metrics.clear()
+  inks.clear()
   const failed = results.find((result) => result.status === 'rejected')
   if (failed) throw failed.reason
 }
@@ -134,6 +135,7 @@ const REFERENCE_PX = 200
 const MAX_CACHED_WIDTHS = 20_000
 const widths = new Map<string, number>()
 const metrics = new Map<string, { ascent: number; descent: number }>()
+const inks = new Map<string, TextInk>()
 
 let measuring: CanvasRenderingContext2D | null = null
 let currentFont = ''
@@ -161,6 +163,22 @@ export const canvasMeasurer: TextMeasurer = {
       widths.set(key, width)
     }
     return width
+  },
+  ink(text, font, weight) {
+    const key = `${font}/${weight}/${text}`
+    let result = inks.get(key)
+    if (!result) {
+      if (inks.size > MAX_CACHED_WIDTHS) inks.clear()
+      const measured = measure(text, font, weight)
+      result = {
+        left: -measured.actualBoundingBoxLeft / REFERENCE_PX,
+        right: measured.actualBoundingBoxRight / REFERENCE_PX,
+        ascent: measured.actualBoundingBoxAscent / REFERENCE_PX,
+        descent: measured.actualBoundingBoxDescent / REFERENCE_PX,
+      }
+      inks.set(key, result)
+    }
+    return result
   },
   metrics(font, weight) {
     const key = `${font}/${weight}`

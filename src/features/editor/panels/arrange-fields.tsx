@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useId } from 'react'
 import {
+  getBounds,
   getElement,
   getUnionBounds,
   type LabelAlignment,
@@ -22,7 +23,7 @@ import {
   rotateElements,
 } from '@/lib/label'
 import { m } from '@/paraglide/messages'
-import { alignSelected, distributeSelected, setRect } from '../commands'
+import { alignSelected, distributeSelected, setVisibleRect } from '../commands'
 import { useEditor, useEditorContext } from '../context'
 import { Group, IconButton, InsetLengthInput, PlainNumberInput } from '../fields'
 import { getShared } from '../model/shared'
@@ -35,8 +36,9 @@ export function PositionFields({ id }: { id: string }) {
   const { store } = useEditorContext()
   const element = useEditor(selectShown(id))
   if (!element) return null
+  const visible = getBounds(element)
   const change = (key: 'x' | 'y' | 'width' | 'height') => (value: number) =>
-    setRect(store, element, { [key]: value })
+    setVisibleRect(store, id, { [key]: value })
   const minSize = element.type === 'line' ? 0.1 : MIN_ELEMENT_SIZE
   return (
     <Group label={m.editor_position()}>
@@ -44,7 +46,7 @@ export function PositionFields({ id }: { id: string }) {
         <InsetLengthInput
           letter="X"
           aria-label={m.editor_position_x()}
-          value={element.x}
+          value={visible.x}
           min={-1000}
           max={1000}
           disabled={element.locked}
@@ -53,7 +55,7 @@ export function PositionFields({ id }: { id: string }) {
         <InsetLengthInput
           letter="Y"
           aria-label={m.editor_position_y()}
-          value={element.y}
+          value={visible.y}
           min={-1000}
           max={1000}
           disabled={element.locked}
@@ -78,6 +80,9 @@ export function PositionFields({ id }: { id: string }) {
           onChange={change('height')}
         />
       </div>
+      {element.rotation !== 0 && (
+        <p className="text-xs text-muted-foreground">{m.editor_position_rotated()}</p>
+      )}
     </Group>
   )
 }

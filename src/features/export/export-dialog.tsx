@@ -50,7 +50,7 @@ export function ExportDialog({ open, onOpenChange, label }: ExportDialogProps) {
                 variant="ghost"
                 size="icon-sm"
                 aria-label={m.export_close()}
-                className="text-muted-foreground max-lg:size-11"
+                className="text-muted-foreground max-lg:size-11 pointer-coarse:size-11"
               >
                 <XIcon strokeWidth={1.75} />
               </Button>
@@ -158,7 +158,12 @@ function ExportForm({ label, onDone }: Pick<ExportDialogProps, 'label'> & { onDo
                   {m.export_monochrome_hint()}
                 </span>
               </label>
-              <Switch id={id} checked={isMonochrome} onCheckedChange={setMonochrome} />
+              <Switch
+                id={id}
+                checked={isMonochrome}
+                className="pointer-coarse:after:-inset-y-3.5"
+                onCheckedChange={setMonochrome}
+              />
             </div>
           </div>
         )}
@@ -176,13 +181,16 @@ function ExportForm({ label, onDone }: Pick<ExportDialogProps, 'label'> & { onDo
       <footer className="flex shrink-0 justify-end gap-2.5 border-t px-6 py-4">
         <DialogClose
           render={
-            <Button variant="outline" className="h-9.5 px-4 shadow-none max-lg:h-11">
+            <Button
+              variant="outline"
+              className="h-9.5 px-4 shadow-none max-lg:h-11 pointer-coarse:h-11"
+            >
               {m.export_cancel()}
             </Button>
           }
         />
         <Button
-          className="h-9.5 gap-2 px-4 max-lg:h-11"
+          className="h-9.5 gap-2 px-4 max-lg:h-11 pointer-coarse:h-11"
           disabled={isBusy}
           onClick={() => void start()}
         >
