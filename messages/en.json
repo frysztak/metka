@@ -237,8 +237,6 @@
     }
   ],
   "home_import_close": "Done",
-  "home_printer_connected": "Connected",
-  "home_printer_disconnected": "Not connected",
   "home_printer_none": "No printer",
   "home_printer_none_body": "Add one to print labels",
   "home_printer_change": "Change",

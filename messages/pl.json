@@ -247,8 +247,6 @@
     }
   ],
   "home_import_close": "Gotowe",
-  "home_printer_connected": "Połączono",
-  "home_printer_disconnected": "Brak połączenia",
   "home_printer_none": "Brak drukarki",
   "home_printer_none_body": "Dodaj drukarkę, aby drukować etykiety",
   "home_printer_change": "Zmień",
