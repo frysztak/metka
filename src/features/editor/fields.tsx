@@ -1,5 +1,5 @@
 /** Form controls of the properties panel, sized for the mouse on desktop and for fingers below. */
-import { type ComponentProps, type ReactNode, useId, useRef, useState } from 'react'
+import { type ComponentProps, type ReactNode, useId, useState } from 'react'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import type { LucideIcon } from 'lucide-react'
@@ -108,7 +108,6 @@ export function NumberInput(props: NumberInputProps) {
   const { value, onChange, format, parse, step } = props
   const { min = -Infinity, max = Infinity } = props
   const [draft, setDraft] = useState<string | null>(null)
-  const isCancelled = useRef(false)
   const shown = value === undefined ? '' : format(value)
 
   const apply = (text: string) => {
@@ -130,8 +129,7 @@ export function NumberInput(props: NumberInputProps) {
       onFocus={(event) => event.target.select()}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => {
-        if (draft !== null && !isCancelled.current) apply(draft)
-        isCancelled.current = false
+        if (draft !== null) apply(draft)
         setDraft(null)
       }}
       onKeyDown={(event) => {
@@ -140,8 +138,7 @@ export function NumberInput(props: NumberInputProps) {
           setDraft(null)
         } else if (event.key === 'Escape' && draft !== null) {
           event.stopPropagation()
-          isCancelled.current = true
-          event.currentTarget.blur()
+          setDraft(null)
         } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
           event.preventDefault()
           const current = draft === null ? value : (parse(draft) ?? value)

@@ -922,5 +922,6 @@
   "printers_unfinished_status": "Do czasu jej dokończenia drukarka nie poda stanu baterii ani etykiet.",
   "printers_unfinished_action": "Dokończ teraz",
   "printers_finish_interrupted": "Kończ przerwane etykiety",
-  "printers_finish_interrupted_hint": "Wyłącz, jeśli po utracie połączenia i ponownym drukowaniu wychodzi dodatkowa etykieta albo nie wychodzi żadna."
+  "printers_finish_interrupted_hint": "Wyłącz, jeśli po utracie połączenia i ponownym drukowaniu wychodzi dodatkowa etykieta albo nie wychodzi żadna.",
+  "editor_pinch_to_zoom_fit": "Uszczypnij, aby powiększyć · {percent}%, dopasuj do ekranu"
 }

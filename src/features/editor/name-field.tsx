@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { LIMITS } from '@/lib/label'
@@ -34,11 +34,17 @@ interface NameFieldProps {
 export function NameField({ id, name, disabled }: NameFieldProps) {
   const [isEditing, setEditing] = useState(false)
   const rename = useRename(id)
+  const isReturning = useRef(false)
+  const returnFocus = useCallback((button: HTMLButtonElement | null) => {
+    if (button && isReturning.current) button.focus()
+    isReturning.current = false
+  }, [])
   // What was typed, until the server has answered.
   const shown = rename.isPending ? rename.variables.name : name
   if (!isEditing) {
     return (
       <Button
+        ref={returnFocus}
         variant="ghost"
         size="sm"
         aria-current="page"
@@ -57,7 +63,9 @@ export function NameField({ id, name, disabled }: NameFieldProps) {
       // oxlint-disable-next-line jsx-a11y/no-autofocus -- replaces the button the user clicked
       autoFocus
       name={shown}
-      onDone={(value) => {
+      onDone={(value, isByKey) => {
+        // Left with Tab or a click, the focus is where the user wants it.
+        isReturning.current = isByKey
         setEditing(false)
         if (value) rename.mutate({ id, name: value })
       }}
@@ -66,16 +74,17 @@ export function NameField({ id, name, disabled }: NameFieldProps) {
   )
 }
 
-/** `onDone` gets the new name, or `null` if it has not changed. */
+/** `onDone` gets the new name, or `null` if it has not changed, and whether a key ended it. */
 export function NameInput(props: {
   id?: string
   name: string
   disabled?: boolean
   autoFocus?: boolean
-  onDone: (name: string | null) => void
+  onDone: (name: string | null, isByKey: boolean) => void
   className?: string
 }) {
   const isCancelled = useRef(false)
+  const isByKey = useRef(false)
   return (
     <input
       id={props.id}
@@ -91,14 +100,19 @@ export function NameInput(props: {
         const isChanged = !isCancelled.current && name !== '' && name !== props.name
         if (!isChanged) event.target.value = props.name
         isCancelled.current = false
-        props.onDone(isChanged ? name : null)
+        props.onDone(isChanged ? name : null, isByKey.current)
+        isByKey.current = false
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()
           isCancelled.current = true
         }
-        if (event.key === 'Escape' || event.key === 'Enter') event.currentTarget.blur()
+        if (event.key !== 'Escape' && event.key !== 'Enter') return
+        // Or Enter would press the button that takes the place of the field.
+        event.preventDefault()
+        isByKey.current = true
+        event.currentTarget.blur()
       }}
       className={cn(
         'min-w-0 rounded-sm border bg-background px-2 text-base font-medium outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 lg:text-sm',

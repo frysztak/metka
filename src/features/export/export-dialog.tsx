@@ -1,7 +1,7 @@
 import { DownloadIcon, XIcon } from 'lucide-react'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { SegmentedControl } from '@/components/segmented-control'
 import { Button } from '@/components/ui/button'
 import {
@@ -84,7 +84,11 @@ function ExportForm({ label, onDone }: Pick<ExportDialogProps, 'label'> & { onDo
   const dpi = getExportResolution(label.document, wantedDpi)
   const isRaster = format === 'png' || format === 'pdf'
 
+  // The state only follows with the next render, too late for a double click.
+  const isRunning = useRef(false)
   const start = async () => {
+    if (isRunning.current) return
+    isRunning.current = true
     setStatus('busy')
     try {
       await exportLabel(label, { format, dpi, monochrome: isMonochrome })
@@ -92,6 +96,7 @@ function ExportForm({ label, onDone }: Pick<ExportDialogProps, 'label'> & { onDo
     } catch (error) {
       console.error(error)
       setStatus('failed')
+      isRunning.current = false
     }
   }
 
@@ -195,8 +200,9 @@ function ExportForm({ label, onDone }: Pick<ExportDialogProps, 'label'> & { onDo
           }
         />
         <Button
-          className="h-9.5 gap-2 px-4 max-lg:h-11 pointer-coarse:h-11"
+          className="h-9.5 gap-2 px-4 data-disabled:opacity-50 max-lg:h-11 pointer-coarse:h-11"
           disabled={isBusy}
+          focusableWhenDisabled
           onClick={() => void start()}
         >
           {isBusy ? <Spinner aria-hidden="true" /> : <DownloadIcon strokeWidth={1.75} />}

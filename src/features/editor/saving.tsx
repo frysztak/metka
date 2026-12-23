@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { useDocument, useEditorContext } from './context'
-import { saveAsNew, type SavedCopy } from './save-as-new'
+import { LabelCopier } from './save-as-new'
 import type { CopyState } from './use-copy'
 import { getSaveFailure, type SaveFailure } from './save-errors'
 import { getSaveProblem, isTemporary, type SaveProblem, SaveRetry } from './save-retry'
@@ -269,10 +269,9 @@ function DeletedBanner(props: { name: string; autosave: Autosave<LabelDocument> 
   const { name, autosave } = props
   const { store } = useEditorContext()
   const navigate = useNavigate()
-  // After a failure half way the same label is used again, or there would be two.
-  const created = useRef<SavedCopy | null>(null)
+  const [copier] = useState(() => new LabelCopier())
   const create = useMutation({
-    mutationFn: () => saveAsNew({ name, created, getDocument: () => store.document }),
+    mutationFn: () => copier.save(name, () => store.document),
     onError: showMutationError,
     onSuccess: async (id) => {
       // Everything is in the new label. Leaving must not try to save the old one.
@@ -292,9 +291,10 @@ function DeletedBanner(props: { name: string; autosave: Autosave<LabelDocument> 
         <Button
           variant="outline"
           size="sm"
-          className="text-foreground max-lg:h-11"
+          className="text-foreground data-disabled:opacity-50 max-lg:h-11"
           disabled={create.isPending}
-          onClick={() => create.mutate()}
+          focusableWhenDisabled
+          onClick={() => !copier.isSaving && create.mutate()}
         >
           {m.editor_save_as_new()}
         </Button>
@@ -313,7 +313,7 @@ export function ConflictDialog(props: { state: SaveState; autosave: Autosave<Lab
   const { store } = useEditorContext()
   const document = useDocument()
   const [isTaking, setTaking] = useState(false)
-  const keepMine = useRef<HTMLButtonElement>(null)
+  const title = useRef<HTMLHeadingElement>(null)
   const isOpen = state.status === 'conflict'
 
   const takeTheirs = async () => {
@@ -329,9 +329,12 @@ export function ConflictDialog(props: { state: SaveState; autosave: Autosave<Lab
 
   return (
     <AlertDialog open={isOpen}>
-      <AlertDialogContent initialFocus={keepMine}>
+      {/* Not a button: somebody may be typing when this appears, and one choice is final. */}
+      <AlertDialogContent initialFocus={title}>
         <AlertDialogHeader>
-          <AlertDialogTitle>{m.editor_conflict_title()}</AlertDialogTitle>
+          <AlertDialogTitle ref={title} tabIndex={-1} className="outline-none">
+            {m.editor_conflict_title()}
+          </AlertDialogTitle>
           <AlertDialogDescription>{m.editor_conflict_body()}</AlertDialogDescription>
         </AlertDialogHeader>
         {isOpen && (
@@ -343,16 +346,17 @@ export function ConflictDialog(props: { state: SaveState; autosave: Autosave<Lab
         <AlertDialogFooter>
           <Button
             variant="outline"
-            className="max-lg:h-11"
+            className="data-disabled:opacity-50 max-lg:h-11"
             disabled={isTaking}
+            focusableWhenDisabled
             onClick={() => void takeTheirs()}
           >
             {m.editor_conflict_use_theirs()}
           </Button>
           <Button
-            ref={keepMine}
-            className="max-lg:h-11"
+            className="data-disabled:opacity-50 max-lg:h-11"
             disabled={isTaking}
+            focusableWhenDisabled
             onClick={() => void autosave.overwrite()}
           >
             {m.editor_conflict_keep_mine()}

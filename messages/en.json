@@ -898,5 +898,6 @@
   "printers_unfinished_status": "The printer cannot report its battery and labels until it is completed.",
   "printers_unfinished_action": "Complete it now",
   "printers_finish_interrupted": "Complete interrupted labels",
-  "printers_finish_interrupted_hint": "Turn off if an extra label comes out, or none at all, when you print again after the connection was lost."
+  "printers_finish_interrupted_hint": "Turn off if an extra label comes out, or none at all, when you print again after the connection was lost.",
+  "editor_pinch_to_zoom_fit": "Pinch to zoom · {percent}%, fit to screen"
 }

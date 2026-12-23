@@ -202,14 +202,18 @@ function ZoomButton() {
   const hasIssues = useIssues().length > 0
   // There is no room for the hint next to the issues, or when the phone is held sideways.
   const isShort = useMediaQuery('(max-height: 500px)')
+  const hasHint = isUntouched && !isShort && !hasIssues
   return (
     <Button
       variant="outline"
-      aria-label={m.editor_zoom_fit_from({ percent })}
+      // Contains what is visible, for those who control the page by voice.
+      aria-label={
+        hasHint ? m.editor_pinch_to_zoom_fit({ percent }) : m.editor_zoom_fit_from({ percent })
+      }
       className="absolute right-4 bottom-8 [@media(max-height:500px)]:bottom-3 z-10 h-11 rounded-lg bg-background px-3 text-[13px] font-normal tabular-nums shadow-none dark:bg-background"
       onClick={() => store.zoomToFit()}
     >
-      {isUntouched && !isShort && !hasIssues ? m.editor_pinch_to_zoom({ percent }) : `${percent}%`}
+      {hasHint ? m.editor_pinch_to_zoom({ percent }) : `${percent}%`}
     </Button>
   )
 }
