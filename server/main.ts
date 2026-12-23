@@ -2,6 +2,7 @@
 import { assets } from '#build/assets'
 import start, { closeDb, getDb } from '#build/server'
 import { createApp } from './app'
+import { loadTls } from './tls'
 
 const port = Number(process.env.PORT || 3000)
 const certFile = process.env.TLS_CERT_FILE
@@ -10,16 +11,18 @@ if (Boolean(certFile) !== Boolean(keyFile)) {
   console.error('Set both TLS_CERT_FILE and TLS_KEY_FILE, or neither.')
   process.exit(1)
 }
-const tls = certFile && keyFile ? { cert: Bun.file(certFile), key: Bun.file(keyFile) } : undefined
-const scheme = tls ? 'https' : 'http'
+const scheme = certFile ? 'https' : 'http'
 
 if (process.argv.includes('healthcheck')) await healthcheck()
 
+let tls: ReturnType<typeof loadTls> | undefined
 try {
+  // Before the database, which should not be migrated by a server that cannot start.
+  if (certFile && keyFile) tls = loadTls(certFile, keyFile)
   getDb()
 } catch (error) {
-  // By name, because the class is inside the server bundle.
-  const isExplained = error instanceof Error && error.name === 'DataDirectoryError'
+  // By name, because the server bundle has a class of its own.
+  const isExplained = error instanceof Error && error.name === 'StartupError'
   console.error(isExplained ? error.message : error)
   process.exit(1)
 }
@@ -52,6 +55,8 @@ async function healthcheck(): Promise<never> {
       // The certificate is for the public host name, not for the loopback address.
       tls: { rejectUnauthorized: false },
     })
+    // Docker keeps the output of the last checks, see `docker inspect`.
+    if (!response.ok) console.error(`${response.status} ${await response.text()}`)
     process.exit(response.ok ? 0 : 1)
   } catch (error) {
     console.error(error)

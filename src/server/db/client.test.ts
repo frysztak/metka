@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { chmod, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { closeDb, DataDirectoryError, getDb, openDataDirectory } from './client'
+import { StartupError } from '../startup-error'
+import { closeDb, getDb, openDataDirectory } from './client'
 
 let directory: string
 beforeAll(async () => {
@@ -14,7 +15,7 @@ const messageOf = (run: () => unknown): string => {
   try {
     run()
   } catch (error) {
-    if (error instanceof DataDirectoryError) return error.message
+    if (error instanceof StartupError) return error.message
     throw error
   }
   return ''
@@ -35,6 +36,29 @@ test('explains why it cannot write', async () => {
   expect(message).toContain(`chown -R ${process.getuid?.()}:${process.getgid?.()}`)
   expect(messageOf(() => openDataDirectory(join(locked, 'new')))).toContain('EACCES')
 })
+
+test.skipIf(process.getuid?.() === 0)(
+  'refuses an existing database that it cannot write',
+  async () => {
+    const existing = join(directory, 'existing')
+    openDataDirectory(existing).sqlite.close()
+    const file = join(existing, 'metka.db')
+    await chmod(file, 0o444)
+    expect(messageOf(() => openDataDirectory(existing))).toContain(file)
+    expect((await readdir(existing)).toSorted()).toEqual(['metka.db'])
+    await chmod(file, 0o644)
+    await chmod(existing, 0o555)
+    expect(messageOf(() => openDataDirectory(existing))).toContain(`${existing} and the files`)
+    // Files of SQLite that a crash has left behind do not make the directory writable.
+    await chmod(existing, 0o755)
+    const { sqlite } = openDataDirectory(existing)
+    await chmod(existing, 0o555)
+    expect(messageOf(() => openDataDirectory(existing))).toContain('EACCES')
+    await chmod(existing, 0o755)
+    sqlite.close()
+    openDataDirectory(existing).sqlite.close()
+  },
+)
 
 test('an empty METKA_DATA_DIR means the default', async () => {
   const cwd = process.cwd()
