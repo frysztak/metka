@@ -8,6 +8,11 @@ export interface PrintRequest {
   /** The label as designed, upright, at the driver's dpi. Rotation and head alignment are applied here. */
   bitmap: Bitmap1
   copies?: number
+  /**
+   * For labels that differ from copy to copy, such as serial numbers. Called right before each copy
+   * after the first, with 1 for the second one. Without it every copy is `bitmap`.
+   */
+  renderCopy?: (copyIndex: number) => Promise<Bitmap1>
   settings?: PrintSettings
   /** Size the label was designed for; compared with the loaded roll if the printer can report it. */
   label?: LabelSize
@@ -83,9 +88,13 @@ export class PrintJob {
   readonly #connection: PrinterConnection
   readonly #request: PrintRequest
   readonly #timing: JobTiming
-  readonly #segments: readonly EncodedSegment[]
-  readonly #bytesPerCopy: number
-  readonly #printMs: number
+  /** The current copy, encoded. */
+  #segments: readonly EncodedSegment[] = []
+  #bytesPerCopy = 0
+  #printMs = 0
+  #encodedCopy = 0
+  /** Size of the copies that are completed. */
+  #printedBytes = 0
   readonly #changes = new Listeners<void>()
   /** Aborts device operations of a cancelled job that hang. */
   readonly #hardStop = new AbortController()
@@ -103,16 +112,10 @@ export class PrintJob {
 
   /** @internal */
   constructor(connection: PrinterConnection, request: PrintRequest) {
-    const { driver } = connection
     this.#connection = connection
     this.#request = request
     this.#timing = { ...DEFAULT_TIMING, ...request.timing }
-    const settings = request.settings ?? {}
-    const bitmap = prepareBitmap(request.bitmap, driver.capabilities, settings)
-    // Raster segments are views of the bitmap, so holding on to all of them is cheap.
-    this.#segments = [...driver.encode({ bitmap, settings })]
-    this.#bytesPerCopy = this.#segments.reduce((sum, segment) => sum + segment.bytes.length, 0)
-    this.#printMs = driver.estimatePrintMs(bitmap, settings)
+    this.#encode(request.bitmap)
     this.done = new Promise((resolve) => {
       this.#finish = resolve
     })
@@ -130,6 +133,16 @@ export class PrintJob {
       error: null,
     }
     this.#snapshot = { ...this.#snapshot, remainingMs: this.#remainingMs(this.#snapshot) }
+  }
+
+  #encode(source: Bitmap1): void {
+    const { driver } = this.#connection
+    const settings = this.#request.settings ?? {}
+    const bitmap = prepareBitmap(source, driver.capabilities, settings)
+    // Raster segments are views of the bitmap, so holding on to all of them is cheap.
+    this.#segments = [...driver.encode({ bitmap, settings })]
+    this.#bytesPerCopy = this.#segments.reduce((sum, segment) => sum + segment.bytes.length, 0)
+    this.#printMs = driver.estimatePrintMs(bitmap, settings)
   }
 
   readonly subscribe = (listener: () => void): Unsubscribe => this.#changes.add(listener)
@@ -169,8 +182,11 @@ export class PrintJob {
         this.#update({ currentCopy: this.#snapshot.completedCopies + 1 })
         await this.#waitWhileBlocked(true)
         if (this.#cancelRequested) break
-        if (await this.#printCopy())
+        await this.#renderCopy(this.#snapshot.completedCopies)
+        if (await this.#printCopy()) {
+          this.#printedBytes += this.#bytesPerCopy
           this.#update({ completedCopies: this.#snapshot.completedCopies + 1 })
+        }
       }
     } catch (cause) {
       error = toPrintError(cause, 'write-failed')
@@ -228,6 +244,19 @@ export class PrintJob {
     if (!this.#cancelRequested) this.#update({ state: 'printing' })
   }
 
+  async #renderCopy(copyIndex: number): Promise<void> {
+    const { renderCopy } = this.#request
+    if (!renderCopy || copyIndex === this.#encodedCopy) return
+    try {
+      this.#encode(await withAbort(renderCopy(copyIndex), this.#hardStop.signal))
+    } catch (error) {
+      throw toPrintError(error, 'invalid-job')
+    }
+    this.#encodedCopy = copyIndex
+    const copiesLeft = this.#snapshot.copies - copyIndex
+    this.#update({ bytesTotal: this.#printedBytes + copiesLeft * this.#bytesPerCopy })
+  }
+
   /** Returns whether the copy came out; `false` means that it has to be printed again. */
   async #printCopy(): Promise<boolean> {
     const { transport } = this.#connection
@@ -238,7 +267,6 @@ export class PrintJob {
     this.#copyEvent = null
     this.#copyWasBlocked = false
     this.#copyStartedAt = Date.now()
-    const bytesBefore = this.#snapshot.completedCopies * this.#bytesPerCopy
     let copyBytes = 0
 
     for (const segment of this.#segments) {
@@ -261,7 +289,7 @@ export class PrintJob {
         rasterLeft -= bytes.length
       }
       copyBytes += bytes.length
-      this.#update({ bytesSent: bytesBefore + copyBytes })
+      this.#update({ bytesSent: this.#printedBytes + copyBytes })
       const next = Date.now() + (segment.delayAfterMs ?? 0)
       while (Date.now() < next) {
         this.#assertConnected()
@@ -375,7 +403,7 @@ export class PrintJob {
     const transferMs = transport.estimateTransferMs(this.#bytesPerCopy)
     const delays = this.#segments.reduce((sum, segment) => sum + (segment.delayAfterMs ?? 0), 0)
     const perCopy = this.#measuredCopyMs ?? transferMs + delays + this.#printMs
-    const progress = (bytesSent - completedCopies * this.#bytesPerCopy) / this.#bytesPerCopy
+    const progress = (bytesSent - this.#printedBytes) / this.#bytesPerCopy
     // While a copy is being sent, its physical printing is still ahead.
     const spent = Math.min(transferMs * progress, perCopy)
     return Math.max(0, Math.round((copies - completedCopies) * perCopy - spent))

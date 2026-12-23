@@ -83,6 +83,33 @@ describe('print job', () => {
     expect(job.getSnapshot().bytesSent).toBe(job.getSnapshot().bytesTotal)
   })
 
+  test('renders every copy when they differ', async () => {
+    const { transport, print } = await setUp()
+    const asked: number[] = []
+    const job = print({
+      copies: 3,
+      bitmap: label(40),
+      renderCopy: async (copyIndex) => {
+        asked.push(copyIndex)
+        return label(40 + copyIndex * 10)
+      },
+    })
+    expect((await job.done).outcome).toBe('completed')
+    expect(asked).toEqual([1, 2])
+    expect(transport.pages.map((page) => page.bitmap.height)).toEqual([40, 50, 60])
+    expect(job.getSnapshot().bytesSent).toBe(job.getSnapshot().bytesTotal)
+  })
+
+  test('a copy that cannot be rendered fails the job, not the promise', async () => {
+    const { print } = await setUp()
+    const job = print({ copies: 2, renderCopy: () => Promise.reject(new Error('No canvas')) })
+    expect(await job.done).toMatchObject({
+      outcome: 'failed',
+      completedCopies: 1,
+      error: { code: 'invalid-job' },
+    })
+  })
+
   test('the next copy waits until the previous one is out', async () => {
     const { transport, print } = await setUp({ printMs: 60 })
     const job = print({ copies: 2 })
@@ -333,6 +360,14 @@ describe('label size', () => {
     })
     expect(transport.pages).toHaveLength(0)
     expect((await print({ label: size, ignoreMediaMismatch: true }).done).outcome).toBe('completed')
+  })
+
+  test('a simulated roll can be changed and removed', async () => {
+    const { transport, connection } = await setUp({ loadedLabel: { widthMm: 40, heightMm: 30 } })
+    transport.simulate({ loadedLabel: { widthMm: 62.5, heightMm: 29 } })
+    expect(connection.status.loadedLabel).toEqual({ widthMm: 62.5, heightMm: 29 })
+    transport.simulate({ loadedLabel: undefined })
+    expect(connection.status.loadedLabel).toBeUndefined()
   })
 
   test('the right roll is fine', async () => {

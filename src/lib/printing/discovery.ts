@@ -1,4 +1,9 @@
-import type { DeviceIdentity, DriverMatch, DriverRegistry } from './drivers/registry'
+import type {
+  BluetoothChooserOptions,
+  DeviceIdentity,
+  DriverMatch,
+  DriverRegistry,
+} from './drivers/registry'
 import { PrintError } from './errors'
 import type { PrinterDriver } from './types'
 import {
@@ -20,6 +25,8 @@ export interface DiscoveredPrinter {
   /** Best first. Use `matches[0]` right away only if `certain`; otherwise ask for the model. */
   matches: DriverMatch[]
   certain: boolean
+  /** Only for USB devices. */
+  usb: { vendorId: number; productId: number; serialNumber: string | null } | null
   /** Any driver can be passed, not only a matching one. */
   createTransport(driver: PrinterDriver): Transport
 }
@@ -28,15 +35,24 @@ function describe(
   registry: DriverRegistry,
   identity: DeviceIdentity,
   id: string,
+  usb: DiscoveredPrinter['usb'],
   createTransport: DiscoveredPrinter['createTransport'],
 ): DiscoveredPrinter {
   const matches = registry.match(identity)
   const certain = matches[0]?.confidence === 'model' && matches[1]?.confidence !== 'model'
-  return { kind: identity.kind, id, name: identity.name ?? '', matches, certain, createTransport }
+  return {
+    kind: identity.kind,
+    id,
+    name: identity.name ?? '',
+    matches,
+    certain,
+    usb,
+    createTransport,
+  }
 }
 
 function fromBluetooth(registry: DriverRegistry, device: BluetoothDevice): DiscoveredPrinter {
-  return describe(registry, { kind: 'bluetooth', name: device.name }, device.id, (driver) => {
+  return describe(registry, { kind: 'bluetooth', name: device.name }, device.id, null, (driver) => {
     if (!driver.ble)
       throw new PrintError('no-compatible-interface', `${driver.name} has no Bluetooth support`)
     return new WebBluetoothTransport(device, driver.ble)
@@ -55,6 +71,7 @@ function fromUsb(registry: DriverRegistry, device: USBDevice): DiscoveredPrinter
     registry,
     { kind: 'usb', name, vendorId, productId, classCodes },
     usbDeviceId(device),
+    { vendorId, productId, serialNumber: device.serialNumber ?? null },
     (driver) => {
       if (!driver.usb)
         throw new PrintError('no-compatible-interface', `${driver.name} has no USB support`)
@@ -66,7 +83,7 @@ function fromUsb(registry: DriverRegistry, device: USBDevice): DiscoveredPrinter
 /** Opens the browser's Bluetooth chooser. Must be called from a click handler. */
 export async function requestBluetoothPrinter(
   registry: DriverRegistry,
-  options: { acceptAll?: boolean } = {},
+  options: BluetoothChooserOptions = {},
 ): Promise<DiscoveredPrinter> {
   assertSupported('bluetooth')
   try {

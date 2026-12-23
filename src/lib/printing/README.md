@@ -56,6 +56,8 @@ if (result.error?.code === 'disconnected') {
 - Most units advertise a serial number (`Q199E…`), not a model, so `certain` is often `false`. Ask and remember the answer.
 - To persist a printer, store `kind`, `id`, the driver id and, for `generic-escpos`, its `DriverConfig`. After a reload,
   look for the `id` in `listPermittedPrinters()`. Chrome hides Bluetooth devices there behind a flag, so be ready to show the chooser again.
+- For labels that differ from copy to copy (serial numbers) pass the first one as `bitmap` and the others through
+  `renderCopy`. Printing the remaining copies later must continue the numbering.
 - Out of labels and an open cover are not errors: the job is `paused` with a `pauseReason` and continues by itself.
   Offer `job.resume()` as well, in case the printer's report is wrong or never cleared.
 - `disconnected` does not count the copy in progress. If the link broke at the very end, that label may have come out anyway.

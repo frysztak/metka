@@ -20,6 +20,11 @@ export interface DriverMatch {
   confidence: MatchConfidence
 }
 
+export interface BluetoothChooserOptions {
+  acceptAll?: boolean
+  name?: string
+}
+
 const RANK: Record<MatchConfidence, number> = { model: 2, family: 1, generic: 0 }
 
 export class DriverRegistry {
@@ -77,15 +82,20 @@ export class DriverRegistry {
 
   /**
    * Options for `navigator.bluetooth.requestDevice`. With `acceptAll` the browser lists every device
-   * nearby, which is needed for printers no driver knows by name.
+   * nearby, which is needed for printers no driver knows by name. With `name` it lists only that one,
+   * for connecting a known printer again.
    */
-  bluetoothRequestOptions({ acceptAll = false } = {}): RequestDeviceOptions {
+  bluetoothRequestOptions({
+    acceptAll = false,
+    name,
+  }: BluetoothChooserOptions = {}): RequestDeviceOptions {
     const drivers = this.list().filter((driver) => driver.ble)
     const services = new Set(
       drivers.flatMap((driver) => driver.ble?.profiles.map((profile) => profile.service) ?? []),
     )
     // Without being listed here, a service is inaccessible after connecting.
     const optionalServices = [...services]
+    if (name) return { filters: [{ name }], optionalServices }
     if (acceptAll) return { acceptAllDevices: true, optionalServices }
     const prefixes = new Set(
       drivers.flatMap((driver) => driver.match.names.map((name) => name.prefix)),
