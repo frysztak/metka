@@ -47,6 +47,7 @@ const settingsInput = z.object({
   ignoreStatus: z.boolean().optional(),
   bleChunkSize: intWithin(TUNING_LIMITS.chunkSize).nullable().optional(),
   bleChunkDelayMs: intWithin(TUNING_LIMITS.chunkDelayMs).nullable().optional(),
+  finishInterrupted: z.boolean().optional(),
   copyDelayMs: intWithin(TUNING_LIMITS.copyDelayMs).nullable().optional(),
 })
 
@@ -76,11 +77,8 @@ function findPrinter(saved: readonly Printer[], device: Device): Printer | undef
         printer.usbSerialNumber === (device.usbSerialNumber ?? null),
     )
   }
-  // There is only one simulated printer.
-  if (device.transport === 'virtual') return candidates[0]
-  if (device.transport === 'system') {
-    return candidates.find((printer) => printer.name === device.name)
-  }
+  // There is only one simulated printer, and one dialog of the browser, which asks for the actual printer.
+  if (device.transport === 'virtual' || device.transport === 'system') return candidates[0]
   return (
     candidates.find((printer) => bluetoothId && printer.bluetoothIds.includes(bluetoothId)) ??
     // Known from another browser, which has a different id for it.

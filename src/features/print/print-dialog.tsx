@@ -41,6 +41,7 @@ import { fitToRoll, getLoadedRoll, getPrintSize, matchesRoll, type Roll } from '
 import { connections, printTasks } from './session'
 import { printWithSystem } from './system-print'
 import { TaskLine } from './task-line'
+import { getUnfinishedText } from './task-texts'
 import { getErrorText, getSpeedName, getTransportName } from './texts'
 import { touchTargets } from './touch'
 import { type PrinterView, usePrinters, usePrintTask } from './use-printers'
@@ -310,6 +311,9 @@ function PrintForm(props: {
         )}
         {active && !active.isSystem && !driver && (
           <InfoBox isError>{m.printers_model_missing()}</InfoBox>
+        )}
+        {active?.unfinished && !isPrinting && (
+          <InfoBox>{getUnfinishedText(active.unfinished)}</InfoBox>
         )}
         {errorText && <InfoBox isError>{errorText}</InfoBox>}
         <TaskLine />

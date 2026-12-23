@@ -891,5 +891,14 @@
   "editor_server_error": "An error on the server prevented saving. It is tried again automatically. You can keep editing, but do not close this page.",
   "export_svg_note": "Letters become shapes, so the file looks the same everywhere. Only characters that the chosen font does not have, such as emoji, stay text and may look different on other devices.",
   "editor_copy_unconfirmed": "This is the version of {date} stored on this device. The server has not confirmed yet that it is the newest one.",
-  "editor_copy_replaced": "The server had a newer version of this label. It is open now."
+  "editor_copy_replaced": "The server had a newer version of this label. It is open now.",
+  "print_finishing_title": "Completing the interrupted label",
+  "print_finishing_hint": "A partly blank label may come out.",
+  "print_unfinished_hint": "An interrupted label is completed first, so a partly blank one may come out.",
+  "print_unfinished_hint_time": "An interrupted label is completed first, which takes about {count} s. A partly blank one may come out.",
+  "printers_unfinished_title": "A label was interrupted",
+  "printers_unfinished_status": "The printer cannot report its battery and labels until it is completed.",
+  "printers_unfinished_action": "Complete it now",
+  "printers_finish_interrupted": "Complete interrupted labels",
+  "printers_finish_interrupted_hint": "Turn off if an extra label comes out, or none at all, when you print again after the connection was lost."
 }

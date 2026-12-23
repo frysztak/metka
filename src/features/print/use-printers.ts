@@ -2,7 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import type { PauseReason, PrinterDriver, PrinterStatus, PrintError } from '@/lib/printing'
 import { trpc } from '@/lib/trpc'
-import { OFFLINE_LINK, type PrinterLink, type SavedPrinter } from './connections'
+import {
+  OFFLINE_LINK,
+  type PrinterLink,
+  type SavedPrinter,
+  type UnfinishedLabel,
+} from './connections'
 import { getLoadedRoll, type LoadedRoll } from './rolls'
 import { connections, printTasks } from './session'
 
@@ -20,6 +25,8 @@ export interface PrinterView {
   loaded: LoadedRoll
   /** Why it cannot print although it is connected. */
   problem: PauseReason | null
+  /** Has to be completed before the printer can be used; its status is unknown until then. */
+  unfinished: UnfinishedLabel | null
 }
 
 /** What the running task waits for, as a string because the task itself changes all the time. */

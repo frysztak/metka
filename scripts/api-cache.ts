@@ -6,7 +6,7 @@ import { SCHEMA_VERSION } from '../src/lib/label/schema'
  * client, for example when a property is added that the client relies on. Label documents have their
  * own version, which counts too.
  */
-const API_CACHE_VERSION = 1
+const API_CACHE_VERSION = 2
 
 const CACHE_PREFIX = 'metka-trpc'
 

@@ -217,6 +217,19 @@ describe('printers', () => {
     })
   })
 
+  test('there is one system printer, whatever it is called by now', async () => {
+    const { caller } = setup()
+    const system = { driverId: null, transport: 'system', name: 'System printer' } as const
+    await caller.printers.upsert({ ...m220, name: 'System printer', bluetoothId: 'a' })
+    const first = await caller.printers.upsert(system)
+    expect(first.name).not.toBe('System printer')
+    expect((await caller.printers.upsert(system)).id).toBe(first.id)
+    await caller.printers.rename({ id: first.id, name: 'Office' })
+    const again = await caller.printers.upsert({ ...system, name: 'Drukarka systemowa' })
+    expect(again).toMatchObject({ id: first.id, name: 'Office' })
+    expect(await caller.printers.list()).toHaveLength(2)
+  })
+
   test('USB printers are told apart by serial number', async () => {
     const { caller } = setup()
     const usb = { ...m220, transport: 'usb', usbVendorId: 1, usbProductId: 2 } as const
@@ -231,7 +244,13 @@ describe('printers', () => {
     const { caller } = setup()
     const { id } = await caller.printers.upsert({ ...m220, bluetoothId: 'a' })
     await caller.printers.updateSettings({ id, headAlignment: 'right', offsetXMm: -1.5 })
-    const tuning = { ignoreStatus: true, bleChunkSize: 64, bleChunkDelayMs: 40, copyDelayMs: 0 }
+    const tuning = {
+      finishInterrupted: false,
+      ignoreStatus: true,
+      bleChunkSize: 64,
+      bleChunkDelayMs: 40,
+      copyDelayMs: 0,
+    }
     expect(await caller.printers.updateSettings({ id, ...tuning })).toMatchObject(tuning)
     for (const wrong of [
       { bleChunkSize: 0 },

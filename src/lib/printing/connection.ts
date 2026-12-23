@@ -1,4 +1,5 @@
 import { PrintError, toPrintError } from './errors'
+import { createBitmap } from './bitmap'
 import { PrintJob, type PrintRequest } from './job'
 import { MAX_COPIES } from './limits'
 import type { Transport, TransportState } from './transport/transport'
@@ -9,7 +10,8 @@ import type {
   PrinterStatus,
   Unsubscribe,
 } from './types'
-import { delay, Listeners } from './util'
+import { startTimer } from './timer'
+import { delay, Listeners, withAbort } from './util'
 
 /** Pause between status queries (phomymo ble.js queryAll waits 100 ms). */
 const QUERY_DELAY_MS = 60
@@ -22,23 +24,51 @@ export interface ConnectionSnapshot {
   status: PrinterStatus
   /** The running or most recent job. */
   job: PrintJob | null
+  /** Set while the printer may be in the middle of an image. See `finishOpenPage`. */
+  openPage: OpenPage | null
+  /** Progress of `finishOpenPage`, from 0 to 1. */
+  finishing: number | null
 }
 
-/** More than Bluetooth stacks keep of writes without response. */
-const UNSENT_BYTES = 2048
+/** Length of `GS v 0 m xL xH yL yH`, the command that announces an image. */
+const RASTER_HEADER_BYTES = 8
 
-/** A page whose image has been announced to the printer, but not been sent completely. */
+/**
+ * A link that is dead is reported as lost after 32 s at the latest, the longest supervision timeout
+ * Bluetooth allows. What was handed over longer ago than that has arrived.
+ */
+const ARRIVAL_MS = 32_000
+
+/** How long to wait, on top of the estimate, until a completed label counts as printed. */
+const COMPLETION_GRACE_MS = 3000
+
+/**
+ * A page the printer may not have received completely, so that it takes whatever comes next for the
+ * rest of the image. Only what is needed to get it out of there; JSON, to outlive the browser tab.
+ */
 export interface OpenPage {
-  /**
-   * Image bytes the printer still takes, whatever they are. A chunk that failed counts as missing, so
-   * this may be too many, but should never be too few: zeros behind an image do nothing.
-   */
-  rasterLeft: number
-  /** Size of the announced image. */
-  rasterBytes: number
-  /** What ends the page. */
-  finish: readonly EncodedSegment[]
+  /** Size of the largest raster block on its way. A printer never waits for more than that. */
+  blockBytes: number
   printMs: number
+}
+
+export interface FinishOptions {
+  signal?: AbortSignal
+  /** Ends the waiting for the printer, but not the sending. */
+  stopWaiting?: AbortSignal
+  /** From 0 to 1. */
+  onProgress?: (progress: number) => void
+  graceMs?: number
+}
+
+/** What ends a page, which is the same for every label. */
+function getFinish(driver: PrinterDriver): EncodedSegment[] {
+  const segments = driver.encode({ bitmap: createBitmap(8, 1), settings: {} })
+  return [...segments].filter(({ kind }) => kind === 'finish')
+}
+
+function withLargerBlock(page: OpenPage, other: OpenPage | null): OpenPage {
+  return { ...page, blockBytes: Math.max(page.blockBytes, other?.blockBytes ?? 0) }
 }
 
 /**
@@ -53,29 +83,34 @@ export class PrinterConnection {
   #refresh: Promise<void> | null = null
   #coverReportWrong = false
   /**
-   * @internal Left behind by a job that broke off; the next one completes it, also after connecting
-   * again. UNVERIFIED on real printers, but the cheaper mistake: these printers have a battery and are
-   * not reset by a lost link, so one may well wait for the rest of the image. Without the rest it takes
-   * the next label for it and prints the remainder as garbage, on any number of labels. If it did drop
-   * the image, the zeros come outside of any command. No ESC/POS command starts with NUL, so they
-   * should be skipped (no source confirms it); the footer then feeds to the next gap, at worst one blank
-   * label.
+   * Whether a page that was interrupted by the end of the connection is completed after connecting
+   * again. Otherwise the app takes for granted that the printer has dropped it.
    */
-  openPage: OpenPage | null = null
+  finishesInterrupted = true
+  /** The open page is from an earlier connection. */
+  #isInterrupted = false
+  /** Handed over completely, but the printer has not said that it came out. */
+  #unproven: { page: OpenPage; at: number } | null = null
+  #mayBeSwallowed = false
+  #finishing: Promise<void> | null = null
   readonly #events = new Listeners<PrinterEvent>()
 
   constructor(transport: Transport, driver: PrinterDriver) {
     this.transport = transport
     this.driver = driver
-    this.#snapshot = { state: transport.state, lost: false, status: {}, job: null }
+    this.#snapshot = {
+      state: transport.state,
+      lost: false,
+      status: {},
+      job: null,
+      openPage: null,
+      finishing: null,
+    }
     let parser = driver.createStatusParser()
     transport.onStateChange(({ state, unexpected }) => {
       if (state === 'connecting') parser = driver.createStatusParser()
-      if (unexpected && this.openPage) {
-        // Chunks the browser had accepted, but not sent.
-        const { rasterLeft, rasterBytes } = this.openPage
-        this.openPage.rasterLeft = Math.min(rasterBytes, rasterLeft + UNSENT_BYTES)
-      }
+      if (state === 'disconnected') this.#onDisconnect(unexpected)
+      if (state === 'connecting') this.#dropUnwanted()
       this.#update(
         state === 'connecting' ? { state, lost: false, status: {} } : { state, lost: unexpected },
       )
@@ -100,6 +135,30 @@ export class PrinterConnection {
     return this.#snapshot.status
   }
 
+  /** What `finishOpenPage` has to send, or `null` if nothing was interrupted. */
+  get openPage(): OpenPage | null {
+    return this.#snapshot.openPage
+  }
+
+  /** Takes over what is known about the printer from another connection or an earlier visit. */
+  restoreOpenPage(openPage: OpenPage): void {
+    this.#isInterrupted = true
+    this.#update({ openPage })
+    if (this.transport.state !== 'disconnected') this.#dropUnwanted()
+  }
+
+  setFinishesInterrupted(value: boolean): void {
+    this.finishesInterrupted = value
+    if (this.transport.state !== 'disconnected') this.#dropUnwanted()
+  }
+
+  /** Rough time the sending part of `finishOpenPage` takes. */
+  get finishEstimateMs(): number {
+    const { openPage } = this.#snapshot
+    if (!openPage) return 0
+    return this.transport.estimateTransferMs(openPage.blockBytes + RASTER_HEADER_BYTES)
+  }
+
   /** Connects, or reconnects after the link was lost, and asks for the printer's status. */
   async connect(options: { signal?: AbortSignal } = {}): Promise<void> {
     await this.transport.connect(options)
@@ -113,7 +172,8 @@ export class PrinterConnection {
 
   /**
    * Asks the printer for its status; answers arrive as snapshot changes. Does nothing while a job
-   * runs or after one broke off, because the printer would take the query for image data.
+   * runs or after one broke off, because the printer would take the query for image data. Then the
+   * status stays unknown until `finishOpenPage`, which every job starts with.
    */
   async refreshStatus(): Promise<void> {
     if (this.isPrinting || this.openPage) return
@@ -123,6 +183,133 @@ export class PrinterConnection {
       })
     }
     await this.#refresh
+  }
+
+  /**
+   * Gets the printer out of an interrupted image. It may be anywhere in it: a link that breaks takes
+   * along any amount of data the browser had accepted. So instead of guessing what is missing, this
+   * sends zeros for a whole raster block. They complete the block the printer is in, whichever that is;
+   * the surplus arrives outside of any command, where printers should skip it, because no ESC/POS command
+   * starts with NUL (UNVERIFIED, no source confirms it). Then it ends the page. The blocks that would have
+   * followed are not sent. README, "After an interrupted label", tells what each printer does.
+   *
+   * May feed paper, so only call it when the user knows. Rejects, and closes the connection, if it fails.
+   */
+  finishOpenPage(options: FinishOptions = {}): Promise<void> {
+    if (!this.openPage) return Promise.resolve()
+    this.#finishing ??= this.#finish(options).finally(() => {
+      this.#finishing = null
+      this.#update({ finishing: null })
+    })
+    return withAbort(this.#finishing, options.signal)
+  }
+
+  async #finish(options: FinishOptions): Promise<void> {
+    const { signal, stopWaiting, onProgress, graceMs = COMPLETION_GRACE_MS } = options
+    const page = this.openPage
+    if (!page) return
+    const total = page.blockBytes + RASTER_HEADER_BYTES
+    let sent = 0
+    let isPrinted = false
+    let wake: (() => void) | null = null
+    const isSent = () => sent >= total
+    const showProgress = () => {
+      this.#update({ finishing: sent / total })
+      onProgress?.(sent / total)
+    }
+    const stopEvents = this.onEvent(({ type }) => {
+      if (type === 'print-complete') isPrinted = true
+      wake?.()
+    })
+    const stopState = this.transport.onStateChange(() => wake?.())
+    try {
+      showProgress()
+      while (!isSent()) {
+        await this.transport.write(new Uint8Array(Math.min(total - sent, 1024)), {
+          signal,
+          onWritten: (byteCount) => {
+            sent += byteCount
+            showProgress()
+          },
+        })
+      }
+      isPrinted = false
+      for (const { bytes, delayAfterMs } of getFinish(this.driver)) {
+        await this.transport.write(bytes, { signal })
+        if (delayAfterMs) await delay(delayAfterMs, signal)
+      }
+      const deadline = Date.now() + page.printMs + graceMs
+      const isOver = () => isPrinted || Date.now() >= deadline || stopWaiting?.aborted
+      while (!isOver()) {
+        if (this.transport.state !== 'connected')
+          throw new PrintError('disconnected', 'Connection to the printer lost')
+        await new Promise<void>((resolve) => {
+          const stopTimer = startTimer(deadline - Date.now(), done)
+          function done() {
+            stopTimer()
+            stopWaiting?.removeEventListener('abort', done)
+            resolve()
+          }
+          stopWaiting?.addEventListener('abort', done)
+          wake = done
+        })
+      }
+      this.pageDone(isPrinted)
+    } catch (cause) {
+      // Sending anything else would end up in the image. The next attempt needs a new connection.
+      await this.disconnect().catch(() => undefined)
+      throw new PrintError('disconnected', 'The previous label could not be completed', { cause })
+    } finally {
+      stopEvents()
+      stopState()
+    }
+  }
+
+  /** @internal Call before announcing an image, because even a failed write may have arrived. */
+  pageStarted(page: OpenPage): void {
+    this.#isInterrupted = false
+    this.#update({ openPage: withLargerBlock(page, this.#getUnproven()) })
+  }
+
+  /**
+   * @internal Call when a page was handed over and the time for printing it is over. Returns whether
+   * it certainly came out: while an earlier page is unproven, the printer's report may be about that.
+   */
+  pageDone(isPrinted: boolean): boolean {
+    const page = this.openPage
+    const isProven = isPrinted && !this.#getUnproven()
+    this.#unproven = isProven || !page ? null : { page, at: Date.now() }
+    this.#update({ openPage: null })
+    return isProven
+  }
+
+  /** @internal Whether the next label may end up in an old image, because that was not completed. */
+  takeSwallowRisk(): boolean {
+    const risk = this.#mayBeSwallowed
+    this.#mayBeSwallowed = false
+    return risk
+  }
+
+  #getUnproven(): OpenPage | null {
+    const unproven = this.#unproven
+    return unproven && Date.now() - unproven.at < ARRIVAL_MS ? unproven.page : null
+  }
+
+  /**
+   * A page that was handed over completely may still have been lost with the link. Not if the user closes
+   * it at rest: it was working then, and a label for nothing after every disconnect would be worse.
+   */
+  #onDisconnect(unexpected: boolean): void {
+    const unproven = unexpected || this.isPrinting ? this.#getUnproven() : null
+    this.#unproven = null
+    this.#isInterrupted = true
+    if (!this.openPage && unproven) this.#update({ openPage: unproven })
+  }
+
+  #dropUnwanted(): void {
+    if (this.finishesInterrupted || !this.#isInterrupted || !this.openPage) return
+    this.#mayBeSwallowed = true
+    this.#update({ openPage: null })
   }
 
   /** @internal Settles when no query of `refreshStatus` is on its way any more. */

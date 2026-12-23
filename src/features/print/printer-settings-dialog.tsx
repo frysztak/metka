@@ -374,6 +374,23 @@ function AdvancedFields({ printer, driver }: { printer: SavedPrinter; driver: Pr
             />
           </div>
         )}
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor={`${id}-finish`} className="flex flex-col items-start gap-0.5">
+            <span className="text-[13px] leading-normal font-medium">
+              {m.printers_finish_interrupted()}
+            </span>
+            <span className="text-[13px] leading-normal font-normal text-muted-foreground">
+              {m.printers_finish_interrupted_hint()}
+            </span>
+          </Label>
+          <Switch
+            id={`${id}-finish`}
+            checked={printer.finishInterrupted}
+            onCheckedChange={(finishInterrupted) =>
+              void saveSettings(printer, { finishInterrupted })
+            }
+          />
+        </div>
         {ble && (
           <div className="flex flex-col gap-1.5">
             <div className="grid grid-cols-2 items-end gap-3">

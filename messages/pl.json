@@ -915,5 +915,14 @@
   "editor_server_error": "Zapis nie udał się z powodu błędu serwera. Kolejne próby nastąpią automatycznie. Możesz dalej edytować, ale nie zamykaj tej strony.",
   "export_svg_note": "Litery stają się kształtami, więc plik wszędzie wygląda tak samo. Tylko znaki, których wybrana czcionka nie ma, na przykład emoji, pozostają tekstem i na innych urządzeniach mogą wyglądać inaczej.",
   "editor_copy_unconfirmed": "To wersja z {date} zapisana na tym urządzeniu. Serwer jeszcze nie potwierdził, że jest najnowsza.",
-  "editor_copy_replaced": "Na serwerze była nowsza wersja tej etykiety. Została teraz otwarta."
+  "editor_copy_replaced": "Na serwerze była nowsza wersja tej etykiety. Została teraz otwarta.",
+  "print_finishing_title": "Kończenie przerwanej etykiety",
+  "print_finishing_hint": "Może wyjść częściowo pusta etykieta.",
+  "print_unfinished_hint": "Najpierw zostanie dokończona przerwana etykieta, więc może wyjść częściowo pusta.",
+  "print_unfinished_hint_time": "Najpierw zostanie dokończona przerwana etykieta, co potrwa około {count} s. Może wyjść częściowo pusta.",
+  "printers_unfinished_title": "Drukowanie etykiety zostało przerwane",
+  "printers_unfinished_status": "Do czasu jej dokończenia drukarka nie poda stanu baterii ani etykiet.",
+  "printers_unfinished_action": "Dokończ teraz",
+  "printers_finish_interrupted": "Kończ przerwane etykiety",
+  "printers_finish_interrupted_hint": "Wyłącz, jeśli po utracie połączenia i ponownym drukowaniu wychodzi dodatkowa etykieta albo nie wychodzi żadna."
 }

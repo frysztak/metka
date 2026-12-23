@@ -30,6 +30,7 @@ import { isSameDevice, type SavedPrinter } from './connections'
 import { InfoBox } from './info-box'
 import { useFocusOnMount } from './initial-focus'
 import { isUnknownDevice, ModelPicker } from './model-picker'
+import { hasSharedSerial } from './open-pages'
 import { addSystemPrinter, connections, driverRegistry } from './session'
 import { getErrorText, getRollName, getUnsupportedText } from './texts'
 import { touchArea } from './touch'
@@ -43,12 +44,6 @@ interface NewDevice {
   /** Another one although the server would recognise it as a saved printer. */
   separate: boolean
 }
-
-/** What several USB printers of one kind may report: M220s all have this one (phomemo-tools issue 53). */
-const GENERIC_SERIALS = ['', '1234567890ABCDEF']
-
-const hasSharedIdentity = ({ usb }: DiscoveredPrinter) =>
-  usb !== null && GENERIC_SERIALS.includes(usb.serialNumber ?? '')
 
 /** The server takes a Bluetooth printer with this name for the same one, seen from another browser. */
 const hasSameName = (printer: SavedPrinter, device: DiscoveredPrinter) =>
@@ -149,7 +144,7 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
     if (signal.aborted) return null
     const all = printers.map(({ printer }) => printer)
     const same = all.find((printer) => isSameDevice(printer, device))
-    if (same && !hasSharedIdentity(device)) return connectKnown(same, device, signal)
+    if (same && !hasSharedSerial(device)) return connectKnown(same, device, signal)
     const similar = same ?? all.find((printer) => hasSameName(printer, device))
     if (similar) {
       setKnown({ device, printer: similar })

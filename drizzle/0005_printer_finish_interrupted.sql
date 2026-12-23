@@ -1,0 +1,1 @@
+ALTER TABLE `printers` ADD `finish_interrupted` integer DEFAULT true NOT NULL;

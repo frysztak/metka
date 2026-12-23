@@ -25,29 +25,32 @@ function cachePrinter(printer: SavedPrinter): void {
   )
 }
 
-const LAST_PRINTER_KEY = 'metka-last-printer'
-
-/** Without storage, for example in a strict private window, the choice lasts until the page is closed. */
-const memory = {
-  load: () => {
-    try {
-      return localStorage.getItem(LAST_PRINTER_KEY)
-    } catch {
-      return null
-    }
-  },
-  save: (id: string | null) => {
-    try {
-      if (id === null) localStorage.removeItem(LAST_PRINTER_KEY)
-      else localStorage.setItem(LAST_PRINTER_KEY, id)
-    } catch {
-      // see above
-    }
-  },
+/** Without storage, for example in a strict private window, the value lasts until the page is closed. */
+function createMemory(key: string) {
+  let fallback: string | null = null
+  return {
+    load: () => {
+      try {
+        return localStorage.getItem(key)
+      } catch {
+        return fallback
+      }
+    },
+    save: (value: string | null) => {
+      fallback = value
+      try {
+        if (value === null) localStorage.removeItem(key)
+        else localStorage.setItem(key, value)
+      } catch {
+        // see above
+      }
+    },
+  }
 }
 
 export const connections = new PrinterConnections({
-  memory,
+  memory: createMemory('metka-last-printer'),
+  openPageStorage: createMemory('metka-open-pages'),
   registry: driverRegistry,
   save: async (input) => {
     const printer = await trpcClient.printers.upsert.mutate(input)
@@ -65,7 +68,14 @@ export const connections = new PrinterConnections({
 })
 
 export const printTasks = new PrintTasks({
-  connect: (printer, signal) => connections.connect(printer, { signal }),
+  connect: (printer, signal) => {
+    // The user may have changed the tuning since the first attempt.
+    const saved = queryClient
+      .getQueryData(trpc.printers.list.queryKey())
+      ?.find(({ id }) => id === printer.id)
+    const { driverId, driverConfig } = printer
+    return connections.connect({ ...printer, ...saved, driverId, driverConfig }, { signal })
+  },
   onPrinted: (id) => {
     void trpcClient.labels.markPrinted
       .mutate({ id })

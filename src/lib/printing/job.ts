@@ -68,6 +68,8 @@ export interface JobSnapshot {
   completedCopies: number
   bytesSent: number
   bytesTotal: number
+  /** Progress of completing a label an earlier job left behind, from 0 to 1. Comes first. */
+  finishing: number | null
   /** Rough. Does not count down by itself; recomputed on every update. */
   remainingMs: number
   /** Only while `paused`. The job continues by itself once the printer reports the problem solved. */
@@ -104,6 +106,9 @@ export class PrintJob {
   readonly #changes = new Listeners<void>()
   /** Aborts device operations of a cancelled job that hang. */
   readonly #hardStop = new AbortController()
+  readonly #cancelled = new AbortController()
+  /** Bytes of the announced image that are not sent yet. */
+  #rasterLeft = 0
   #snapshot: JobSnapshot
   #finish: (result: PrintResult) => void = () => undefined
   #wake: () => void = () => undefined
@@ -138,6 +143,7 @@ export class PrintJob {
       completedCopies: 0,
       bytesSent: 0,
       bytesTotal: this.#bytesPerCopy * copies,
+      finishing: null,
       remainingMs: 0,
       pauseReason: null,
       warnings: [],
@@ -171,6 +177,7 @@ export class PrintJob {
   cancel(): void {
     if (!this.isActive || this.#cancelRequested) return
     this.#cancelRequested = true
+    this.#cancelled.abort()
     this.#restartCancelTimer()
     this.#update({ state: 'cancelling', pauseReason: null })
     this.#wake()
@@ -204,6 +211,7 @@ export class PrintJob {
     let error: PrintError | null = null
     try {
       await this.#finishOpenPage()
+      if (this.#connection.takeSwallowRisk()) this.#confirmed = false
       await this.#prepare()
       while (this.#snapshot.completedCopies < this.#snapshot.copies && !this.#cancelRequested) {
         this.#update({ currentCopy: this.#snapshot.completedCopies + 1 })
@@ -241,43 +249,28 @@ export class PrintJob {
 
   /** Writes data that ends up in the image announced last. */
   async #writeRaster(bytes: Uint8Array): Promise<void> {
-    const { transport, openPage } = this.#connection
+    const { transport } = this.#connection
     await transport.write(bytes, {
       signal: this.#hardStop.signal,
       onWritten: (byteCount) => {
-        if (openPage) openPage.rasterLeft -= byteCount
+        this.#rasterLeft -= byteCount
         if (this.#cancelRequested) this.#restartCancelTimer()
       },
     })
   }
 
-  /**
-   * After a job that broke off inside an image, the printer takes whatever comes next for the rest of
-   * it. So the rest is sent blank before anything else.
-   */
   async #finishOpenPage(): Promise<void> {
-    const connection = this.#connection
-    const page = connection.openPage
-    if (!page) return
-    try {
-      while (page.rasterLeft > 0)
-        await this.#writeRaster(new Uint8Array(Math.min(page.rasterLeft, 1024)))
-      this.#copyEvent = null
-      for (const { bytes, delayAfterMs } of page.finish) {
-        await connection.transport.write(bytes, { signal: this.#hardStop.signal })
-        await this.#pause(delayAfterMs ?? 0)
-      }
-      connection.openPage = null
-    } catch (cause) {
-      // Sending anything else would end up in the image. The next job tries again on a new connection.
-      await connection.disconnect().catch(() => undefined)
-      throw new PrintError('disconnected', 'The previous label could not be completed', { cause })
-    }
-    const deadline = Date.now() + page.printMs + this.#timing.completionGraceMs
-    while (!this.#copyEvent && !this.#cancelRequested && Date.now() < deadline) {
-      this.#assertConnected()
-      await this.#sleep(deadline - Date.now())
-    }
+    if (!this.#connection.openPage) return
+    await this.#connection.finishOpenPage({
+      signal: this.#hardStop.signal,
+      stopWaiting: this.#cancelled.signal,
+      graceMs: this.#timing.completionGraceMs,
+      onProgress: (finishing) => {
+        if (this.#cancelRequested) this.#restartCancelTimer()
+        this.#update({ finishing })
+      },
+    })
+    this.#update({ finishing: null })
   }
 
   async #prepare(): Promise<void> {
@@ -345,19 +338,18 @@ export class PrintJob {
       if (this.#cancelRequested) {
         if (!connection.openPage) return false
         if (segment.kind !== 'finish') intact = false
-        if (connection.openPage.rasterLeft > 0) bytes = new Uint8Array(bytes.length)
+        if (this.#rasterLeft > 0) bytes = new Uint8Array(bytes.length)
         else if (segment.kind !== 'finish') continue
       }
       // Only what arrives from here on can be about this copy.
       if (segment.kind === 'finish' && this.#copyEvent === 'print-complete') this.#copyEvent = null
       if (segment.kind === 'raster-header') {
-        // Before writing, because a header that fails may have arrived all the same.
-        connection.openPage = {
-          rasterLeft: segment.rasterBytes ?? 0,
-          rasterBytes: segment.rasterBytes ?? 0,
-          finish: this.#segments.filter(({ kind }) => kind === 'finish'),
-          printMs: this.#printMs,
-        }
+        this.#rasterLeft = segment.rasterBytes ?? 0
+        if (!connection.openPage)
+          connection.pageStarted({
+            blockBytes: Math.max(...this.#segments.map(({ rasterBytes = 0 }) => rasterBytes)),
+            printMs: this.#printMs,
+          })
       }
       if (segment.kind === 'raster') await this.#writeRaster(bytes)
       else await transport.write(bytes, { signal })
@@ -365,9 +357,17 @@ export class PrintJob {
       this.#update({ bytesSent: this.#printedBytes + copyBytes })
       await this.#pause(segment.delayAfterMs ?? 0)
     }
-    connection.openPage = null
+    let isOut: boolean
+    try {
+      isOut = await this.#waitForCompletion()
+    } catch (error) {
+      // As long as the connection lasts, everything arrives, so nothing has to be completed.
+      if (transport.state === 'connected') connection.pageDone(false)
+      throw error
+    }
+    if (!connection.pageDone(this.#copyEvent === 'print-complete')) this.#confirmed = false
     // A cancelled label that came out partly blank does not count.
-    return (await this.#waitForCompletion()) && intact
+    return isOut && intact
   }
 
   async #waitForCompletion(): Promise<boolean> {
@@ -399,7 +399,6 @@ export class PrintJob {
         continue
       }
       if (isOverdue) {
-        this.#confirmed = false
         break
       }
       await this.#sleep(deadline - Date.now())
@@ -447,11 +446,13 @@ export class PrintJob {
     this.#wake()
   }
 
-  #warnings(pauseReason: PauseReason | null): readonly PrintWarning[] {
+  #warnings({ pauseReason, bytesSent }: JobSnapshot): readonly PrintWarning[] {
     const { batteryPercent, overheated, coverOpen, paperOut } = this.#connection.status
     const isLow = batteryPercent !== undefined && batteryPercent <= LOW_BATTERY_PERCENT
+    // Before a copy starts, the job is about to pause for it, which says the same.
+    const next = bytesSent === this.#printedBytes ? this.#blockedBy() : null
     const isNews = (reason: PauseReason) =>
-      !this.#ignoreStatus && !this.#ignored.has(reason) && reason !== pauseReason
+      reason !== next && !this.#ignoreStatus && !this.#ignored.has(reason) && reason !== pauseReason
     const warnings: PrintWarning[] = []
     if (isLow) warnings.push('low-battery')
     if (overheated) warnings.push('overheated')
@@ -505,7 +506,7 @@ export class PrintJob {
   #update(change: Partial<JobSnapshot>): void {
     const next = { ...this.#snapshot, ...change }
     if (this.#cancelRequested && next.state === 'printing') next.state = 'cancelling'
-    next.warnings = this.#warnings(next.pauseReason)
+    next.warnings = this.#warnings(next)
     this.#snapshot = { ...next, remainingMs: change.remainingMs ?? this.#remainingMs(next) }
     this.#changes.emit()
   }

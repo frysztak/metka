@@ -3,6 +3,7 @@ import {
   createBitmap,
   createDefaultRegistry,
   type DiscoveredPrinter,
+  type PrinterConnection,
   phomemoM220,
   PrintError,
   virtualPrinter,
@@ -33,6 +34,7 @@ function createServer() {
       bleChunkSize: null,
       bleChunkDelayMs: null,
       copyDelayMs: null,
+      finishInterrupted: true,
       isDefault: rows.length === 0,
       createdAt: 0,
       lastConnectedAt: 1,
@@ -94,9 +96,12 @@ class SilentTransport extends VirtualTransport {
   }
 }
 
-function setUp(connectTimeoutMs?: number, last: string | null = null) {
+/** What outlives reloading the page. */
+const createWorld = () => ({ server: createServer(), openPages: { value: null as string | null } })
+
+function setUp(connectTimeoutMs?: number, last: string | null = null, world = createWorld()) {
   const memory = { last }
-  const server = createServer()
+  const { server, openPages } = world
   const permitted: DiscoveredPrinter[] = []
   const choices: (DiscoveredPrinter | PrintError)[] = []
   const requests: unknown[] = []
@@ -104,6 +109,10 @@ function setUp(connectTimeoutMs?: number, last: string | null = null) {
     registry: createDefaultRegistry(),
     save: server.save,
     connectTimeoutMs,
+    openPageStorage: {
+      load: () => openPages.value,
+      save: (value) => void (openPages.value = value),
+    },
     memory: { load: () => memory.last, save: (id) => void (memory.last = id) },
     listPermitted: async () => permitted,
     request: async (kind, options) => {
@@ -392,4 +401,142 @@ test('the pacing set for a printer applies to an open connection', async () => {
   expect(transport.estimateTransferMs(1024 * 10)).toBe(800)
   await connections.connect(printer)
   expect(transport.estimateTransferMs(1024 * 10)).toBe(0)
+})
+
+/** A real device keeps its state whatever the browser does, so all connections share one transport. */
+function createPhysical(id: string, name?: string, usbSerial?: string) {
+  const transport = new VirtualTransport({ responsive: false })
+  const device: DiscoveredPrinter = {
+    ...createDevice(id, name).device,
+    ...(usbSerial !== undefined && {
+      kind: 'usb' as const,
+      usb: { vendorId: 0x0483, productId: 0x5740, serialNumber: usbSerial },
+    }),
+    createTransport: () => transport,
+  }
+  return { device, transport }
+}
+
+async function interrupt(connection: PrinterConnection, transport: VirtualTransport) {
+  const job = connection.print({ bitmap: createBitmap(400, 240) })
+  for (let i = 0; i < 1000 && connection.getSnapshot().openPage === null; i++) await Bun.sleep(1)
+  transport.simulateDisconnect()
+  await job.done
+  expect(connection.openPage).not.toBeNull()
+}
+
+describe('a label that was interrupted', () => {
+  const model = { driver: phomemoM220 }
+
+  test('is known after removing and adding the printer again, until it is completed', async () => {
+    const world = createWorld()
+    const { connections, linkOf } = setUp(undefined, null, world)
+    const { device, transport } = createPhysical('ble-1')
+    const printer = await connections.add(device, model)
+    await interrupt(await connections.connect(printer), transport)
+    expect(linkOf(printer.id)?.unfinished?.progress).toBeNull()
+    await connections.forget(printer.id)
+    expect(world.openPages.value).not.toBeNull()
+
+    world.server.rows.length = 0
+    const again = await connections.add(device, model)
+    expect(linkOf(again.id)?.unfinished).not.toBeNull()
+    await connections.finishLabel(again.id)
+    expect(linkOf(again.id)).toMatchObject({ unfinished: null, error: null })
+    expect(world.openPages.value).toBeNull()
+  }, 20_000)
+
+  test('is known after reloading the page, also under the new Bluetooth id', async () => {
+    const world = createWorld()
+    const before = setUp(undefined, null, world)
+    const { device, transport } = createPhysical('ble-1')
+    const printer = await before.connections.add(device, model)
+    await interrupt(await before.connections.connect(printer), transport)
+
+    const after = setUp(undefined, null, world)
+    after.choices.push({ ...device, id: 'ble-2' })
+    const connection = await after.connections.connect(printer)
+    expect(connection.openPage).toMatchObject({ blockBytes: 72 * 240 })
+    expect(after.linkOf(printer.id)?.unfinished?.estimateMs).toBeDefined()
+    await connection.finishOpenPage({ graceMs: 20 })
+    expect(world.openPages.value).toBeNull()
+  })
+
+  test('does not touch another printer of the same model', async () => {
+    for (const [first, second] of [
+      [createPhysical('ble-1', 'Q199E1111111'), createPhysical('ble-2', 'Q199E2222222')],
+      [createPhysical('u1', 'M220', 'SERIAL-A'), createPhysical('u2', 'M220', 'SERIAL-B')],
+    ] as const) {
+      const world = createWorld()
+      const { connections, linkOf } = setUp(undefined, null, world)
+      const a = await connections.add(first.device, model)
+      await interrupt(await connections.connect(a), first.transport)
+      const b = await connections.add(second.device, model)
+      expect(linkOf(b.id)?.unfinished).toBeNull()
+      expect(linkOf(a.id)?.unfinished).not.toBeNull()
+      await connections.forget(a.id)
+      await connections.forget(b.id)
+      await connections.add(second.device, model)
+      expect(world.openPages.value).toContain('blockBytes')
+      expect([...connections.getSnapshot().links.values()].some((link) => link.unfinished)).toBe(
+        false,
+      )
+    }
+  })
+
+  test('printers with the serial number all M220s share: only as long as the other is saved', async () => {
+    const world = createWorld()
+    const { connections, linkOf } = setUp(undefined, null, world)
+    const [first, second] = [
+      createPhysical('u1', 'M220', '1234567890ABCDEF'),
+      createPhysical('u2', 'M220', '1234567890ABCDEF'),
+    ]
+    const a = await connections.add(first.device, model)
+    await interrupt(await connections.connect(a), first.transport)
+    const b = await connections.add(second.device, model, { separate: true })
+    expect(linkOf(b.id)?.unfinished).toBeNull()
+    await connections.forget(b.id)
+    // Known limit: after this nothing tells the two apart, and completing is the harmless mistake.
+    await connections.forget(a.id)
+    const c = await connections.add(second.device, model)
+    expect(linkOf(c.id)?.unfinished).not.toBeNull()
+  })
+
+  test('virtual printer: the mark follows the decoder, so it does not outlive the page', async () => {
+    const world = createWorld()
+    const { connections, linkOf } = setUp(undefined, null, world)
+    const printer = await connections.addVirtual('Virtual')
+    const connection = await connections.connect(printer)
+    await interrupt(connection, connections.virtualTransport)
+    expect(world.openPages.value).toBeNull()
+    await connections.forget(printer.id)
+    world.server.rows.length = 0
+    const again = await connections.addVirtual('Virtual')
+    expect(linkOf(again.id)?.unfinished).not.toBeNull()
+
+    const after = setUp(undefined, null, world)
+    await after.connections.connect(again)
+    expect(after.linkOf(again.id)?.unfinished).toBeNull()
+  })
+
+  test('turned off: is forgotten, also in the storage', async () => {
+    const world = createWorld()
+    const { connections, linkOf } = setUp(undefined, null, world)
+    const { device, transport } = createPhysical('ble-1')
+    const printer = await connections.add(device, model)
+    await interrupt(await connections.connect(printer), transport)
+    const changed = { ...printer, finishInterrupted: false }
+    connections.applyTuning(changed)
+    expect(linkOf(printer.id)?.unfinished).toBeNull()
+    await connections.connect(changed)
+    expect(world.openPages.value).toBeNull()
+  })
+
+  test('something unreadable in the storage is ignored', async () => {
+    const world = createWorld()
+    world.openPages.value = '[{"page":1}]'
+    const { connections, linkOf } = setUp(undefined, null, world)
+    const printer = await connections.add(createPhysical('ble-1').device, model)
+    expect(linkOf(printer.id)?.unfinished).toBeNull()
+  })
 })

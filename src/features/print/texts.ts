@@ -15,6 +15,7 @@ import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import type { SavedPrinter } from './connections'
 import type { Roll } from './rolls'
+import type { PrinterView } from './use-printers'
 
 const mediaNames: Record<MediaType, () => string> = {
   gap: m.print_media_gap,
@@ -44,8 +45,19 @@ const verificationTexts: Record<Verification, () => string> = {
   unverified: m.printers_verification_unverified,
 }
 
-export const getProblemText = (problem: PauseReason) =>
+const getProblemText = (problem: PauseReason) =>
   problem === 'cover-open' ? m.printers_sim_cover_open() : m.printers_sim_paper_out()
+/** The state of a printer in a few words, the same everywhere. */
+export function getPrinterStateText(
+  printer: Pick<PrinterView, 'state' | 'problem' | 'isSystem'>,
+): string {
+  if (printer.problem) return getProblemText(printer.problem)
+  if (printer.isSystem) return m.printers_state_system()
+  if (printer.state === 'connected') return m.printers_state_connected()
+  return printer.state === 'connecting'
+    ? m.printers_state_connecting()
+    : m.printers_state_disconnected()
+}
 export const getSpeedName = (speed: PrintSpeed) => speedNames[speed]()
 export const getAlignmentName = (alignment: HeadAlignment) => alignmentNames[alignment]()
 export const getTransportName = (transport: SavedPrinter['transport']) =>

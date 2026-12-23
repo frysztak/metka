@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { PauseReason } from '@/lib/printing'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
-import { getProblemText } from './texts'
+import { getPrinterStateText } from './texts'
 import { usePrinters } from './use-printers'
 
 export interface PrinterStatusProps {
@@ -26,16 +26,8 @@ export function PrinterStatus({ className }: PrinterStatusProps) {
       </Link>
     )
   }
-  const { printer, state, status, isSystem, problem } = active
-  const stateText = problem
-    ? getProblemText(problem)
-    : isSystem
-      ? m.printers_state_system()
-      : state === 'connected'
-        ? m.printers_state_connected()
-        : state === 'connecting'
-          ? m.printers_state_connecting()
-          : m.printers_state_disconnected()
+  const { printer, state, status, problem } = active
+  const stateText = getPrinterStateText(active)
   const battery = state === 'connected' ? status.batteryPercent : undefined
   return (
     <Link to="/printers" className={chip} title={stateText}>
