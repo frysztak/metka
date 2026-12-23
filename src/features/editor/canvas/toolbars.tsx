@@ -102,7 +102,7 @@ export function MobileSelectionToolbar() {
   if (selected.length === 0 && !isMultiSelect) return null
   const isLocked = selected.length > 0 && selected.every((element) => element.locked)
   const button =
-    'h-10 w-11 rounded-md text-background hover:bg-background/15 hover:text-background dark:hover:bg-background/15 [&_svg]:size-4.5!'
+    'size-11 rounded-md text-background hover:bg-background/15 hover:text-background dark:hover:bg-background/15 [&_svg]:size-4.5!'
   return (
     <div
       role="toolbar"

@@ -40,6 +40,7 @@ export function SearchDialog({ open, onOpenChange, labelId }: SearchDialogProps)
         <DialogTitle className="sr-only">{m.shortcuts_search()}</DialogTitle>
         <DialogDescription className="sr-only">{m.editor_search_labels()}</DialogDescription>
         <Command
+          className="pointer-coarse:[&_[data-slot=input-group]]:h-11!"
           filter={(_value, search, keywords) => Number(matchesSearch(keywords?.[0] ?? '', search))}
         >
           <CommandInput placeholder={m.editor_search_labels()} />
@@ -52,6 +53,7 @@ export function SearchDialog({ open, onOpenChange, labelId }: SearchDialogProps)
                 <CommandItem
                   key={label.id}
                   value={label.id}
+                  className="pointer-coarse:min-h-11"
                   keywords={[label.name]}
                   onSelect={() => {
                     onOpenChange(false)

@@ -254,12 +254,12 @@ export function CompactTextFields({ elements }: TextProps) {
         </Button>
         <fieldset
           aria-label={m.editor_font_size()}
-          className="flex h-11 items-center rounded-lg border"
+          className="flex h-11 items-center rounded-lg shadow-[inset_0_0_0_1px_var(--color-border)]"
         >
           <Button
             variant="ghost"
             aria-label={m.editor_smaller()}
-            className="h-10.5 w-10"
+            className="size-11"
             onClick={() => step(-1)}
           >
             <MinusIcon />
@@ -268,7 +268,7 @@ export function CompactTextFields({ elements }: TextProps) {
           <Button
             variant="ghost"
             aria-label={m.editor_larger()}
-            className="h-10.5 w-10"
+            className="size-11"
             onClick={() => step(1)}
           >
             <PlusIcon />

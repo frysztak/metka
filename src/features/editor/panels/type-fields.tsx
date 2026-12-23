@@ -346,7 +346,7 @@ function ImageFields({ element }: { element: ImageElement }) {
       <Group label={m.editor_image_darkness()}>
         <Slider
           aria-label={m.editor_image_darkness()}
-          className="py-2"
+          className="py-2 max-lg:py-0 max-lg:*:h-11"
           min={0}
           max={255}
           value={[element.threshold]}

@@ -91,13 +91,13 @@ export function MobileLayout(props: MobileLayoutProps) {
           <div className="absolute bottom-8 left-4 z-10 flex gap-2 [@media(max-height:500px)]:bottom-3">
             <Button
               variant="outline"
-              className="h-10 rounded-lg bg-background px-3 text-[13px] shadow-none dark:bg-background"
+              className="h-11 rounded-lg bg-background px-3 text-[13px] shadow-none dark:bg-background"
               onClick={() => setSheet('layers')}
             >
               <LayersIcon className="size-4.5" strokeWidth={1.75} />
               {m.editor_layers()}
             </Button>
-            <IssuesButton className="rounded-lg shadow-none" />
+            <IssuesButton className="h-11 rounded-lg shadow-none" />
           </div>
           <ZoomButton />
         </main>
@@ -163,7 +163,7 @@ function MobileHeader({
         </output>
       </button>
       {saveState.status === 'error' && (
-        <Button variant="outline" size="sm" className="h-10" onClick={onRetry}>
+        <Button variant="outline" size="sm" className="h-11" onClick={onRetry}>
           {m.action_retry()}
         </Button>
       )}
@@ -186,7 +186,7 @@ function MobileHeader({
           <Redo2Icon strokeWidth={1.75} />
         </Button>
       )}
-      <Button className="ml-1 h-10 gap-1.5 rounded-lg px-3.5" onClick={() => openDialog('print')}>
+      <Button className="ml-1 h-11 gap-1.5 rounded-lg px-3.5" onClick={() => openDialog('print')}>
         <PrinterIcon className="size-4.5" strokeWidth={1.75} />
         {m.editor_print()}
       </Button>
@@ -206,7 +206,7 @@ function ZoomButton() {
     <Button
       variant="outline"
       aria-label={m.editor_zoom_fit_from({ percent })}
-      className="absolute right-4 bottom-8 [@media(max-height:500px)]:bottom-3 z-10 h-10 rounded-lg bg-background px-3 text-[13px] font-normal tabular-nums shadow-none dark:bg-background"
+      className="absolute right-4 bottom-8 [@media(max-height:500px)]:bottom-3 z-10 h-11 rounded-lg bg-background px-3 text-[13px] font-normal tabular-nums shadow-none dark:bg-background"
       onClick={() => store.zoomToFit()}
     >
       {isUntouched && !isShort && !hasIssues ? m.editor_pinch_to_zoom({ percent }) : `${percent}%`}
@@ -259,7 +259,7 @@ function PropertySheet(props: Pick<MobileLayoutProps, 'isExpanded' | 'onExpanded
           <Button
             variant="ghost"
             aria-expanded={isExpanded}
-            className="h-10 gap-1 rounded-lg px-2.5 text-[13px] text-muted-foreground"
+            className="h-11 gap-1 rounded-lg px-2.5 text-[13px] text-muted-foreground"
             onClick={() => onExpandedChange(!isExpanded)}
           >
             {label}
@@ -269,7 +269,7 @@ function PropertySheet(props: Pick<MobileLayoutProps, 'isExpanded' | 'onExpanded
             variant="ghost"
             aria-label={m.editor_delete()}
             disabled={selected.every((element) => element.locked)}
-            className="size-10 rounded-lg text-muted-foreground"
+            className="size-11 rounded-lg text-muted-foreground"
             onClick={() => removeSelected(store)}
           >
             <Trash2Icon className="size-4.5" strokeWidth={1.75} />
@@ -380,7 +380,7 @@ function BottomSheet(props: {
         />
         <div className="flex shrink-0 items-center justify-between px-4 pb-1">
           <DrawerTitle className="text-[17px] font-semibold">{props.title}</DrawerTitle>
-          <DrawerClose render={<Button variant="secondary" className="h-10 rounded-lg px-3.5" />}>
+          <DrawerClose render={<Button variant="secondary" className="h-11 rounded-lg px-3.5" />}>
             {m.editor_done()}
           </DrawerClose>
         </div>
@@ -476,7 +476,7 @@ function LabelSheet(props: Pick<HeaderProps, 'label' | 'isReachable'> & { onClos
           onChange={(checked) => store.setPreview(checked)}
         />
       </div>
-      <PrinterStatus className="self-start" />
+      <PrinterStatus className="h-11 self-start" />
       <div className="-mx-3 flex flex-col">
         <Button variant="ghost" className={sheetAction} onClick={open('export')}>
           <FileOutputIcon className="size-5" strokeWidth={1.75} />

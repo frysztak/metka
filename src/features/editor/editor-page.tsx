@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/spinner'
 import type { LabelDocument } from '@/lib/label'
 import { prepareLabel } from '@/lib/label/render'
 import { labelQueryOptions } from '@/lib/labels'
+import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { LabelEditor } from './label-editor'
 import { isNotFound } from './save-errors'
@@ -62,7 +63,7 @@ function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) 
       >
         <div className="flex gap-2">
           {!isMissing && <Button onClick={onRetry}>{m.action_retry()}</Button>}
-          <Link to="/" className={buttonVariants({ variant: 'outline' })}>
+          <Link to="/" className={cn(buttonVariants({ variant: 'outline' }))}>
             {m.editor_back()}
           </Link>
         </div>

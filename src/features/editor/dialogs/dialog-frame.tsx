@@ -39,7 +39,7 @@ export function DialogFrame(props: DialogFrameProps) {
                 variant="ghost"
                 size="icon"
                 aria-label={m.editor_close()}
-                className="text-muted-foreground max-lg:size-11"
+                className="text-muted-foreground max-lg:size-11 pointer-coarse:size-11"
               >
                 <XIcon strokeWidth={1.75} />
               </Button>
@@ -48,7 +48,7 @@ export function DialogFrame(props: DialogFrameProps) {
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{props.children}</div>
         {props.footer && (
-          <footer className="flex shrink-0 flex-wrap justify-end gap-2.5 border-t px-6 py-4">
+          <footer className="flex shrink-0 flex-wrap justify-end gap-2.5 border-t px-6 py-4 max-lg:*:min-h-11 pointer-coarse:*:min-h-11">
             {props.footer}
           </footer>
         )}

@@ -107,7 +107,7 @@ export function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () =
         {content[state.status]}
       </output>
       {state.status === 'error' && (
-        <Button variant="outline" size="xs" onClick={onRetry}>
+        <Button variant="outline" size="xs" className="pointer-coarse:h-11" onClick={onRetry}>
           {m.action_retry()}
         </Button>
       )}
@@ -152,7 +152,12 @@ export function SaveBanner({ state, isReachable, name, onRetry }: SaveBannerProp
   return (
     <Banner
       action={
-        <Button variant="outline" size="sm" className="text-foreground" onClick={onRetry}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-foreground max-lg:h-11"
+          onClick={onRetry}
+        >
           {m.action_retry()}
         </Button>
       }
@@ -173,7 +178,7 @@ function InvalidElementBanner({ id }: { id: string }) {
         <Button
           variant="outline"
           size="sm"
-          className="text-foreground"
+          className="text-foreground max-lg:h-11"
           onClick={() => store.select([id])}
         >
           {m.editor_save_invalid_select()}
@@ -208,7 +213,7 @@ function DeletedBanner({ name }: { name: string }) {
         <Button
           variant="outline"
           size="sm"
-          className="text-foreground"
+          className="text-foreground max-lg:h-11"
           disabled={create.isPending}
           onClick={() => create.mutate({ name, document })}
         >

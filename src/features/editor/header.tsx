@@ -46,7 +46,7 @@ export function EditorHeader({ label, saveState, isReachable, onRetry }: HeaderP
   const { openDialog } = useEditorContext()
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
-      <Link to="/" aria-label={m.nav_labels()} className="shrink-0">
+      <Link to="/" aria-label={`metka — ${m.nav_labels()}`} className="shrink-0">
         <Logo />
       </Link>
       <span aria-hidden="true" className="text-border-strong">
