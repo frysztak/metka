@@ -1,0 +1,408 @@
+import { Trash2Icon, XIcon } from 'lucide-react'
+import { type ReactNode, useId, useState } from 'react'
+import { toast } from 'sonner'
+import { SegmentedControl } from '@/components/segmented-control'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+} from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { formatLength, LIMITS, parseLength, toDisplayUnit, formatNumber } from '@/lib/label'
+import { getMediaTypeName } from '@/lib/label/names'
+import { dotsToMm, type HeadAlignment, type PrinterDriver } from '@/lib/printing'
+import { useSettings } from '@/lib/use-settings'
+import { m } from '@/paraglide/messages'
+import { getLocale } from '@/paraglide/runtime'
+import type { SavedPrinter } from './connections'
+import { DensitySlider } from './density-slider'
+import { DriverConfigFields } from './driver-config-fields'
+import { InfoBox } from './info-box'
+import { MediaTypeSelect } from './media-type-select'
+import { getModelGroups } from './model-picker'
+import { printTestLabel, saveSettings } from './printer-actions'
+import { RollSelect } from './roll-select'
+import type { Roll } from './rolls'
+import { removePrinter, setDefaultPrinter } from './session'
+import { getAlignmentName, getSpeedName, getTransportName, getVerificationText } from './texts'
+import { type PrinterView, usePrintTask } from './use-printers'
+
+/** Settings of one saved printer. Every change is saved at once. */
+export function PrinterSettingsDialog(props: { view: PrinterView | null; onClose: () => void }) {
+  const { view, onClose } = props
+  return (
+    <Dialog open={view !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-140 data-nested-dialog-open:after:absolute data-nested-dialog-open:after:inset-0 data-nested-dialog-open:after:z-10 data-nested-dialog-open:after:bg-black/20"
+      >
+        {view && <PrinterSettings key={view.printer.id} view={view} onClose={onClose} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => void }) {
+  const { printer, driver, isSystem, loaded } = view
+  const id = useId()
+  const task = usePrintTask()
+  const [isRemoving, setIsRemoving] = useState(false)
+  const capabilities = driver?.capabilities ?? null
+  const save = (changes: Parameters<typeof saveSettings>[1]) => void saveSettings(printer, changes)
+
+  const remove = async () => {
+    try {
+      await removePrinter(printer.id)
+      onClose()
+    } catch {
+      toast.error(m.printers_save_failed())
+    }
+  }
+
+  return (
+    <>
+      <header className="flex items-start gap-3 border-b px-5 py-4 sm:px-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <DialogTitle className="truncate text-lg leading-snug font-semibold">
+            {printer.name}
+          </DialogTitle>
+          <DialogDescription>{getTransportName(printer.transport)}</DialogDescription>
+        </div>
+        <DialogClose
+          render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" />}
+          aria-label={m.print_close()}
+        >
+          <XIcon strokeWidth={1.75} />
+        </DialogClose>
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5 sm:px-6">
+        <FormRow label={m.printers_name()} htmlFor={`${id}-name`}>
+          <NameInput id={`${id}-name`} printer={printer} />
+        </FormRow>
+
+        {(printer.transport === 'bluetooth' || printer.transport === 'usb') && (
+          <ModelField id={`${id}-model`} printer={printer} driver={driver} />
+        )}
+
+        <FormRow
+          label={m.print_roll()}
+          htmlFor={`${id}-roll`}
+          hint={loaded.isDetected ? m.printers_roll_detected_hint() : m.printers_roll_hint()}
+        >
+          <RollSelect
+            id={`${id}-roll`}
+            loaded={loaded}
+            capabilities={capabilities}
+            onChange={(roll) => save({ roll })}
+          />
+        </FormRow>
+
+        {loaded.roll && capabilities && capabilities.mediaTypes.length > 1 && (
+          <FormRow label={m.print_media_type()} htmlFor={`${id}-media`}>
+            <MediaTypeSelect
+              id={`${id}-media`}
+              value={loaded.roll.mediaType}
+              options={capabilities.mediaTypes}
+              getName={getMediaTypeName}
+              onChange={(mediaType) => loaded.roll && save({ roll: { ...loaded.roll, mediaType } })}
+            />
+          </FormRow>
+        )}
+
+        {capabilities?.density && <DensityField printer={printer} scale={capabilities.density} />}
+
+        {capabilities && capabilities.speeds.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium">{m.print_speed()}</span>
+            <SegmentedControl
+              aria-label={m.print_speed()}
+              value={printer.speed ?? capabilities.defaultSpeed ?? 'normal'}
+              onValueChange={(speed) => save({ speed })}
+              options={capabilities.speeds.map((value) => ({ value, label: getSpeedName(value) }))}
+            />
+          </div>
+        )}
+
+        {driver && (
+          <PositionFields
+            view={view}
+            driver={driver}
+            roll={loaded.roll}
+            isBusy={task?.result === null}
+          />
+        )}
+
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor={`${id}-default`} className="flex flex-col items-start gap-0.5">
+            <span className="text-[13px] font-medium">{m.printers_use_as_default()}</span>
+            <span className="text-[13px] font-normal text-muted-foreground">
+              {m.printers_default_hint()}
+            </span>
+          </Label>
+          <Switch
+            id={`${id}-default`}
+            checked={printer.isDefault}
+            // One printer always is the default; choose another one to change it.
+            disabled={printer.isDefault}
+            onCheckedChange={() =>
+              void setDefaultPrinter(printer.id).catch(() => toast.error(m.printers_save_failed()))
+            }
+          />
+        </div>
+        {isSystem && <InfoBox>{m.printers_system_hint()}</InfoBox>}
+      </div>
+
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-4 sm:px-6">
+        {isRemoving ? (
+          <>
+            <p role="alert" className="text-[13px]">
+              {m.printers_remove_confirm()}
+            </p>
+            <div className="ml-auto flex gap-2">
+              <Button variant="outline" onClick={() => setIsRemoving(false)}>
+                {m.print_cancel()}
+              </Button>
+              <Button variant="destructive" onClick={() => void remove()}>
+                {m.printers_remove()}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <Button
+              variant="ghost"
+              className="-ml-2.5 text-destructive hover:text-destructive"
+              onClick={() => setIsRemoving(true)}
+            >
+              <Trash2Icon strokeWidth={1.75} />
+              {m.printers_remove()}
+            </Button>
+            <DialogClose render={<Button className="px-3.5" />}>{m.printers_done()}</DialogClose>
+          </>
+        )}
+      </footer>
+    </>
+  )
+}
+
+function FormRow(props: { label: string; htmlFor: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={props.htmlFor} className="text-[13px] font-medium">
+        {props.label}
+      </Label>
+      {props.children}
+      {props.hint && (
+        <p className="text-[13px] leading-normal text-muted-foreground">{props.hint}</p>
+      )}
+    </div>
+  )
+}
+
+/** Saves when the user leaves the field or presses Enter. An empty name is not accepted. */
+function NameInput({ id, printer }: { id: string; printer: SavedPrinter }) {
+  const [name, setName] = useState(printer.name)
+  const commit = () => {
+    const trimmed = name.trim()
+    setName(trimmed || printer.name)
+    if (trimmed && trimmed !== printer.name) void saveSettings(printer, { name: trimmed })
+  }
+  return (
+    <Input
+      id={id}
+      value={name}
+      maxLength={LIMITS.nameLength}
+      autoComplete="off"
+      className="max-md:h-11"
+      onChange={(event) => setName(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => event.key === 'Enter' && commit()}
+    />
+  )
+}
+
+function ModelField(props: { id: string; printer: SavedPrinter; driver: PrinterDriver | null }) {
+  const { id, printer, driver } = props
+  const kind = printer.transport === 'usb' ? 'usb' : 'bluetooth'
+  const change = (driverId: string | null) => {
+    if (!driverId || driverId === printer.driverId) return
+    // The other settings are on the scale of the previous model.
+    void saveSettings(printer, {
+      driverId,
+      driverConfig: null,
+      density: null,
+      speed: null,
+      headAlignment: null,
+      offsetXMm: null,
+    })
+  }
+  return (
+    <>
+      <FormRow
+        label={m.printers_model()}
+        htmlFor={id}
+        hint={driver ? getVerificationText(driver.verification) : m.printers_model_missing()}
+      >
+        <Select value={driver?.id ?? null} onValueChange={change}>
+          <SelectTrigger id={id} className="w-full px-3 max-md:h-11!">
+            <span className="min-w-0 flex-1 truncate text-left">
+              {driver?.name ?? m.printers_model_choose()}
+            </span>
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false} className="max-h-80">
+            {getModelGroups(kind).map(({ vendor, drivers }) => (
+              <SelectGroup key={vendor}>
+                <SelectLabel>{vendor}</SelectLabel>
+                {drivers.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.name}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
+      </FormRow>
+      {driver?.configure && (
+        <DriverConfigFields
+          value={printer.driverConfig ?? {}}
+          onChange={(driverConfig) => void saveSettings(printer, { driverConfig })}
+        />
+      )}
+    </>
+  )
+}
+
+function DensityField(props: {
+  printer: SavedPrinter
+  scale: NonNullable<PrinterDriver['capabilities']['density']>
+}) {
+  const { printer, scale } = props
+  const [value, setValue] = useState(printer.density ?? scale.default)
+  return (
+    <DensitySlider
+      scale={scale}
+      value={value}
+      onChange={setValue}
+      onCommit={(density) => void saveSettings(printer, { density })}
+    />
+  )
+}
+
+/** Where on the print head the roll sits, found out with a printed ruler. */
+function PositionFields(props: {
+  view: PrinterView
+  driver: PrinterDriver
+  roll: Roll | null
+  isBusy: boolean
+}) {
+  const { view, driver, roll, isBusy } = props
+  const { printer } = view
+  const { settings } = useSettings()
+  const id = useId()
+  const { headWidthDots, dpi, headAlignment, rotation } = driver.capabilities
+  const headMm = dotsToMm(headWidthDots, dpi)
+  const isSideways = roll?.shape === 'tape' || rotation % 180 !== 0
+  const rollMm = roll ? (isSideways ? roll.height : roll.width) : null
+  const slack = rollMm === null ? null : Math.max(0, headMm - rollMm)
+  const starts: Record<HeadAlignment, number> | null =
+    slack === null ? null : { left: 0, center: slack / 2, right: slack, none: 0 }
+  // Always millimetres: that is what the ruler on the test label shows.
+  const getRange = (alignment: HeadAlignment) =>
+    starts && rollMm !== null
+      ? `${Math.round(starts[alignment])}–${Math.round(Math.min(headMm, starts[alignment] + rollMm))}`
+      : null
+  const [offset, setOffset] = useState(() =>
+    formatNumber(toDisplayUnit(printer.offsetXMm ?? 0, settings.units), getLocale()),
+  )
+  const commitOffset = () => {
+    const mm = parseSignedLength(offset, settings.units)
+    const next = mm === null ? (printer.offsetXMm ?? 0) : Math.min(100, Math.max(-100, mm))
+    setOffset(formatNumber(toDisplayUnit(next, settings.units), getLocale()))
+    if (next !== (printer.offsetXMm ?? 0)) void saveSettings(printer, { offsetXMm: next })
+  }
+  const canPrint = view.state === 'connected' && !isBusy
+
+  return (
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-xl border p-4">
+      <div className="flex flex-col gap-1">
+        <h3 id={`${id}-title`} className="text-[13px] font-medium">
+          {m.printers_position()}
+        </h3>
+        <p className="text-[13px] leading-normal text-muted-foreground">
+          {m.printers_position_body()}
+        </p>
+      </div>
+      <SegmentedControl
+        aria-label={m.printers_position()}
+        value={printer.headAlignment ?? headAlignment}
+        onValueChange={(next) => void saveSettings(printer, { headAlignment: next })}
+        options={(['left', 'center', 'right', 'none'] as const).map((value) => ({
+          value,
+          label: getAlignmentName(value),
+        }))}
+      />
+      <ol className="flex list-decimal flex-col gap-1 pl-4 text-[13px] leading-normal text-muted-foreground">
+        <li>{m.printers_position_step_print()}</li>
+        <li>
+          {roll && slack !== null && slack >= 1
+            ? m.printers_position_step_read({
+                left: getRange('left') ?? '',
+                center: getRange('center') ?? '',
+                right: getRange('right') ?? '',
+              })
+            : roll
+              ? m.printers_position_step_full()
+              : m.printers_position_step_no_roll()}
+        </li>
+        <li>{m.printers_position_step_offset()}</li>
+      </ol>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-offset`} className="text-[13px] font-medium">
+            {m.printers_offset({ unit: settings.units })}
+          </Label>
+          <Input
+            id={`${id}-offset`}
+            value={offset}
+            autoComplete="off"
+            className="w-28 max-md:h-11"
+            onChange={(event) => setOffset(event.target.value)}
+            onBlur={commitOffset}
+            onKeyDown={(event) => event.key === 'Enter' && commitOffset()}
+          />
+        </div>
+        <Button
+          variant="outline"
+          className="max-md:h-11"
+          disabled={!canPrint}
+          onClick={() => printTestLabel(view)}
+        >
+          {m.printers_print_test()}
+        </Button>
+      </div>
+      {view.state !== 'connected' && (
+        <p className="text-[13px] text-muted-foreground">{m.printers_test_needs_connection()}</p>
+      )}
+    </section>
+  )
+}
+
+/** People type a minus sign in several ways. */
+function parseSignedLength(text: string, units: Parameters<typeof formatLength>[1]) {
+  return parseLength(text.replace(/[−–]/, '-').replace(/^\s*\+/, ''), units)
+}
