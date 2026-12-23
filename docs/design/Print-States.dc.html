@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Print states and errors</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Geist,Inter,system-ui,sans-serif;color:#09090b;-webkit-font-smoothing:antialiased}
+a{color:#09090b}a:hover{color:#52525b}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="width: 1280px; height: 600px; box-sizing: border-box; background: #f4f4f5; padding: 40px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 32px; align-content: start">
+
+  <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+    <figcaption style="font-size: 12px; font-weight: 500; color: #52525b">Printing</figcaption>
+    <div role="status" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 8px 24px -12px rgba(0,0,0,.2)">
+      <div style="display: flex; align-items: center; gap: 12px"><span style="width: 40px; height: 40px; border-radius: 10px; background: #f4f4f5; display: flex; align-items: center; justify-content: center"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg></span><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Printing 2 of 3</span><span style="font-size: 13px; color: #52525b">Phomemo M110 · Pantry jar</span></span></div>
+      <div role="progressbar" aria-valuenow="55" aria-valuemin="0" aria-valuemax="100" aria-label="Print progress" style="height: 6px; border-radius: 999px; background: #f4f4f5"><div style="width: 55%; height: 6px; border-radius: 999px; background: #18181b"></div></div>
+      <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 13px; color: #52525b">About 4 seconds left</span><button style="height: 34px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #ffffff; font-size: 13px; font-weight: 500">Cancel</button></div>
+    </div>
+  </figure>
+
+  <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+    <figcaption style="font-size: 12px; font-weight: 500; color: #52525b">Done (toast, closes by itself)</figcaption>
+    <div role="status" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; box-shadow: 0 8px 24px -12px rgba(0,0,0,.2)">
+      <span style="width: 32px; height: 32px; border-radius: 50%; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>
+      <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">Printed 3 labels</span><span style="font-size: 13px; color: #52525b">Tear against the edge</span></span>
+      <button style="height: 34px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #ffffff; font-size: 13px; font-weight: 500">Print again</button>
+    </div>
+    <figcaption style="font-size: 12px; font-weight: 500; color: #52525b; margin-top: 16px">Low battery (toast)</figcaption>
+    <div role="status" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; box-shadow: 0 8px 24px -12px rgba(0,0,0,.2)">
+      <span style="width: 32px; height: 32px; border-radius: 50%; background: #fef3c7; color: #b45309; display: flex; align-items: center; justify-content: center"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM22 11v2M6 11v2"/></svg></span>
+      <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">Printer battery at 9%</span><span style="font-size: 13px; color: #52525b">Charge it soon to avoid faint prints</span></span>
+    </div>
+  </figure>
+
+  <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+    <figcaption style="font-size: 12px; font-weight: 500; color: #52525b">Disconnected</figcaption>
+    <div role="alert" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 8px 24px -12px rgba(0,0,0,.2)">
+      <div style="display: flex; gap: 12px"><span style="width: 40px; height: 40px; border-radius: 10px; background: #fee2e2; color: #b91c1c; display: flex; align-items: center; justify-content: center; flex: none"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10-5 5V2l5 5L7 17M2 2l20 20"/></svg></span><span style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 15px; font-weight: 600">Lost connection to M110</span><span style="font-size: 13px; color: #52525b; line-height: 1.5">1 of 3 labels printed. Check the printer is on and within a few metres.</span></span></div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px"><button style="height: 36px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #ffffff; font-size: 13px; font-weight: 500">Close</button><button style="height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: #18181b; color: #fafafa; font-size: 13px; font-weight: 500">Reconnect and print 2 more</button></div>
+    </div>
+  </figure>
+
+  <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+    <figcaption style="font-size: 12px; font-weight: 500; color: #52525b">Out of labels</figcaption>
+    <div role="alert" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 8px 24px -12px rgba(0,0,0,.2)">
+      <div style="display: flex; gap: 12px"><span style="width: 40px; height: 40px; border-radius: 10px; background: #fee2e2; color: #b91c1c; display: flex; align-items: center; justify-content: center; flex: none"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/></svg></span><span style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 15px; font-weight: 600">The roll is empty</span><span style="font-size: 13px; color: #52525b; line-height: 1.5">Load a new 50 × 30 mm roll and close the cover. Printing continues by itself.</span></span></div>
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #52525b"><span style="width: 8px; height: 8px; border-radius: 50%; background: #d4d4d8"></span>Waiting for the printer…</div>
+    </div>
+  </figure>
+
+  <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+    <figcaption style="font-size: 12px; font-weight: 500; color: #52525b">Cover open</figcaption>
+    <div role="alert" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 8px 24px -12px rgba(0,0,0,.2)">
+      <div style="display: flex; gap: 12px"><span style="width: 40px; height: 40px; border-radius: 10px; background: #fef3c7; color: #b45309; display: flex; align-items: center; justify-content: center; flex: none"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span><span style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 15px; font-weight: 600">Printer cover is open</span><span style="font-size: 13px; color: #52525b; line-height: 1.5">Close it until it clicks. We'll start as soon as it's shut.</span></span></div>
+      <div style="display: flex; justify-content: flex-end"><button style="height: 36px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #ffffff; font-size: 13px; font-weight: 500">Cancel print</button></div>
+    </div>
+  </figure>
+
+  <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+    <figcaption style="font-size: 12px; font-weight: 500; color: #52525b">Roll doesn't match label (before printing)</figcaption>
+    <div role="alertdialog" aria-label="Roll size mismatch" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 8px 24px -12px rgba(0,0,0,.2)">
+      <div style="display: flex; gap: 12px"><span style="width: 40px; height: 40px; border-radius: 10px; background: #fef3c7; color: #b45309; display: flex; align-items: center; justify-content: center; flex: none"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span><span style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 15px; font-weight: 600">Different roll loaded</span><span style="font-size: 13px; color: #52525b; line-height: 1.5">Your label is 50 × 30 mm, the printer has 40 × 30 mm. Text near the edge may be cut off.</span></span></div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px"><button style="height: 36px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #ffffff; font-size: 13px; font-weight: 500">Print anyway</button><button style="height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: #18181b; color: #fafafa; font-size: 13px; font-weight: 500">Fit to 40 × 30 mm</button></div>
+    </div>
+  </figure>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

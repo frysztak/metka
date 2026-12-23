@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings — mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Geist,Inter,system-ui,sans-serif;color:#09090b;-webkit-font-smoothing:antialiased}
+a{color:#09090b}a:hover{color:#52525b}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #fafafa; display: flex; flex-direction: column; overflow: hidden">
+  <header style="height: 60px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px">
+    <a href="Mobile-Home.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 10px"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width: 20px; height: 20px"><path d="m15 18-6-6 6-6"/></svg></a>
+    <h1 style="margin: 0; font-size: 17px; font-weight: 600">Settings</h1>
+  </header>
+  <div style="flex: 1; padding: 4px 16px 24px; display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 8px 4px 0; font-size: 13px; font-weight: 500; color: #52525b">General</h2>
+    <div style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px">
+      <a href="#" style="height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid #e4e4e7; text-decoration: none; font-size: 15px"><span style="flex: 1">Theme</span><span style="color: #52525b">System</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: #71717a"><path d="m9 18 6-6-6-6"/></svg></a>
+      <a href="#" style="height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid #e4e4e7; text-decoration: none; font-size: 15px"><span style="flex: 1">Language</span><span style="color: #52525b">English</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: #71717a"><path d="m9 18 6-6-6-6"/></svg></a>
+      <a href="#" style="height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 14px; text-decoration: none; font-size: 15px"><span style="flex: 1">Units</span><span style="color: #52525b">Millimetres</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: #71717a"><path d="m9 18 6-6-6-6"/></svg></a>
+    </div>
+
+    <h2 style="margin: 12px 4px 0; font-size: 13px; font-weight: 500; color: #52525b">Printing</h2>
+    <div style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px">
+      <label style="min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid #e4e4e7; font-size: 15px"><span style="flex: 1">Reconnect to last printer</span><span role="switch" aria-checked="true" style="width: 44px; height: 26px; border-radius: 999px; background: #18181b; position: relative; flex: none"><span style="position: absolute; right: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #ffffff"></span></span></label>
+      <label style="min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 14px; font-size: 15px"><span style="flex: 1">Warn if roll doesn't match</span><span role="switch" aria-checked="true" style="width: 44px; height: 26px; border-radius: 999px; background: #18181b; position: relative; flex: none"><span style="position: absolute; right: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #ffffff"></span></span></label>
+    </div>
+
+    <h2 style="margin: 12px 4px 0; font-size: 13px; font-weight: 500; color: #52525b">Your data</h2>
+    <div style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px">
+      <a href="#" style="height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid #e4e4e7; text-decoration: none; font-size: 15px"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span style="flex: 1">Export all labels</span></a>
+      <a href="#" style="height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 14px; text-decoration: none; font-size: 15px"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9M7 14l5-5 5 5M5 3h14"/></svg><span style="flex: 1">Import labels</span></a>
+    </div>
+    <p style="margin: 0 4px; font-size: 13px; color: #52525b; line-height: 1.5">Labels stay on this phone. Nothing is uploaded.</p>
+
+    <h2 style="margin: 12px 4px 0; font-size: 13px; font-weight: 500; color: #52525b">About</h2>
+    <div style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px">
+      <a href="#" style="height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid #e4e4e7; text-decoration: none; font-size: 15px"><span style="flex: 1">Source code</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: #71717a"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+      <a href="#" style="height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid #e4e4e7; text-decoration: none; font-size: 15px"><span style="flex: 1">Request printer support</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: #71717a"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+      <div style="height: 52px; display: flex; align-items: center; padding: 0 14px; font-size: 15px"><span style="flex: 1">Version</span><span style="color: #52525b">[VERSION]</span></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Custom label size dialog</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Geist,Inter,system-ui,sans-serif;color:#09090b;-webkit-font-smoothing:antialiased}
+a{color:#09090b}a:hover{color:#52525b}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button,input{font:inherit;color:inherit}
+</style>
+</helmet>
+<div role="dialog" aria-labelledby="ls-title" style="width: 600px; height: 560px; box-sizing: border-box; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 14px; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 20px 24px 0; display: flex; align-items: flex-start; gap: 12px">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 4px">
+      <h1 id="ls-title" style="margin: 0; font-size: 18px; font-weight: 600">Custom label size</h1>
+      <p style="margin: 0; font-size: 14px; color: #52525b">Measure one label on your roll, without the gap.</p>
+    </div>
+    <a href="Home.dc.html" aria-label="Close" style="width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #52525b"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></a>
+  </header>
+  <div style="flex: 1; padding: 20px 24px; display: flex; gap: 24px">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 13px; font-weight: 500">Shape</span>
+        <div role="radiogroup" aria-label="Shape" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px; background: #f4f4f5; border-radius: 8px">
+          <sc-for list="{{ shapes }}" as="s" hint-placeholder-count="3">
+            <button role="radio" aria-checked="{{ s.on }}" onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.label }}</button>
+          </sc-for>
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500">{{ wLabel }}
+          <span style="height: 36px; display: flex; align-items: center; border: 1px solid #e4e4e7; border-radius: 8px; padding: 0 12px; font-weight: 400"><input value="{{ w }}" style="border: 0; outline: 0; width: 100%; font-size: 14px; background: transparent"><span style="font-size: 13px; color: #52525b">mm</span></span>
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500">{{ hLabel }}
+          <span style="height: 36px; display: flex; align-items: center; border: 1px solid #e4e4e7; border-radius: 8px; padding: 0 12px; font-weight: 400"><input value="{{ h }}" style="border: 0; outline: 0; width: 100%; font-size: 14px; background: transparent"><span style="font-size: 13px; color: #52525b">mm</span></span>
+        </label>
+      </div>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500">Roll type
+        <button style="height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #ffffff; font-size: 14px; font-weight: 400">{{ roll }}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color: #52525b"><path d="m6 9 6 6 6-6"/></svg></button>
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500">Safe margin
+        <span style="height: 36px; display: flex; align-items: center; border: 1px solid #e4e4e7; border-radius: 8px; padding: 0 12px; font-weight: 400"><input value="2" style="border: 0; outline: 0; width: 100%; font-size: 14px; background: transparent"><span style="font-size: 13px; color: #52525b">mm</span></span>
+      </label>
+      <button style="align-self: flex-start; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px dashed #d4d4d8; border-radius: 8px; background: #ffffff; font-size: 13px"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg>Read size from printer</button>
+    </div>
+    <div style="width: 200px; border-radius: 12px; background: #fafafa; border: 1px solid #e4e4e7; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px">
+      <div aria-label="Preview of the label shape" role="img" style="{{ preview }}"></div>
+      <span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: #52525b">{{ dims }}</span>
+    </div>
+  </div>
+  <footer style="padding: 16px 24px; border-top: 1px solid #e4e4e7; display: flex; justify-content: flex-end; gap: 10px">
+    <a href="Home.dc.html" style="height: 38px; padding: 0 16px; border: 1px solid #e4e4e7; border-radius: 8px; display: flex; align-items: center; font-size: 14px; font-weight: 500; text-decoration: none">Cancel</a>
+    <a href="Main.dc.html" style="height: 38px; padding: 0 16px; border-radius: 8px; background: #18181b; color: #fafafa; display: flex; align-items: center; font-size: 14px; font-weight: 500; text-decoration: none">Create label</a>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":600,"height":560}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { shape: 'rect' }; }
+  renderVals() {
+    const shape = this.state.shape;
+    const opts = [['rect', 'Rectangle'], ['round', 'Round'], ['tape', 'Tape']];
+    const cfg = {
+      rect: { w: '62', h: '29', wl: 'Width', hl: 'Height', roll: 'Gap between labels', pv: 'width: 140px; height: 66px; border-radius: 6px', dims: '62 × 29 mm' },
+      round: { w: '40', h: '40', wl: 'Diameter', hl: 'Height', roll: 'Gap between labels', pv: 'width: 100px; height: 100px; border-radius: 50%', dims: '⌀ 40 mm' },
+      tape: { w: 'Auto', h: '12', wl: 'Length', hl: 'Tape width', roll: 'Continuous', pv: 'width: 150px; height: 30px; border-radius: 3px', dims: 'auto × 12 mm' }
+    }[shape];
+    return {
+      shapes: opts.map(([id, label]) => ({
+        label, on: id === shape, pick: () => this.setState({ shape: id }),
+        style: 'height: 30px; border: 0; border-radius: 6px; font-size: 13px; cursor: pointer; ' + (id === shape ? 'background: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,.08); font-weight: 500' : 'background: transparent; color: #52525b')
+      })),
+      w: cfg.w, h: cfg.h, wLabel: cfg.wl, hLabel: cfg.hl, roll: cfg.roll, dims: cfg.dims,
+      preview: cfg.pv + '; background: #ffffff; border: 1.5px solid #18181b; box-shadow: inset 0 0 0 6px #ffffff, inset 0 0 0 7px #d4d4d8'
+    };
+  }
+}
+</script>
+</body>
+</html>

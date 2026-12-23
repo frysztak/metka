@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home and templates — mobile (dark)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Geist,Inter,system-ui,sans-serif;color:#fafafa;-webkit-font-smoothing:antialiased}
+a{color:#fafafa}a:hover{color:#a1a1aa}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button,input{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #09090b; display: flex; flex-direction: column; overflow: hidden">
+  <div style="flex: 1; min-height: 0; overflow: hidden; padding: 20px 16px 0; display: flex; flex-direction: column; gap: 16px">
+    <header style="display: flex; align-items: center; justify-content: space-between">
+      <h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.02em">Labels</h1>
+      <a href="Mobile-Settings.dc.html" aria-label="Settings" style="width: 44px; height: 44px; border: 1px solid #27272a; border-radius: 10px; background: #09090b; display: flex; align-items: center; justify-content: center; box-sizing: border-box"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></a>
+    </header>
+
+    <a href="Mobile-Printers.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #27272a; border-radius: 12px; background: #09090b; text-decoration: none">
+      <span style="width: 40px; height: 40px; border-radius: 10px; background: #27272a; display: flex; align-items: center; justify-content: center"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg></span>
+      <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 15px; font-weight: 500">Phomemo M110</span>
+        <span style="font-size: 13px; color: #a1a1aa; display: flex; align-items: center; gap: 6px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #22c55e"></span>Connected · 82% · 50 × 30 mm</span>
+      </span>
+      <span style="font-size: 14px; font-weight: 500">Change</span>
+    </a>
+
+    <label style="height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 1px solid #27272a; border-radius: 10px; color: #a1a1aa">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px"><path d="M11 3a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM21 21l-4.3-4.3"/></svg>
+      <input placeholder="Search templates" aria-label="Search templates" style="border: 0; outline: 0; flex: 1; font-size: 15px; background: transparent">
+    </label>
+
+    <div style="display: flex; gap: 8px; overflow: hidden">
+      <button style="height: 34px; padding: 0 14px; border-radius: 999px; border: 0; background: #fafafa; color: #18181b; font-size: 14px; font-weight: 500; flex: none">All</button>
+      <button style="height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid #27272a; background: #09090b; font-size: 14px; flex: none">Kitchen</button>
+      <button style="height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid #27272a; background: #09090b; font-size: 14px; flex: none">Home</button>
+      <button style="height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid #27272a; background: #09090b; font-size: 14px; flex: none">Office</button>
+      <button style="height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid #27272a; background: #09090b; font-size: 14px; flex: none">Shipping</button>
+    </div>
+
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Recent</h2><a href="#" style="font-size: 14px; color: #a1a1aa; text-decoration: none">See all</a></div>
+      <div style="display: flex; gap: 12px">
+        <a href="Mobile-Editor-Dark.dc.html" style="flex: 1; display: flex; flex-direction: column; gap: 8px; text-decoration: none">
+          <div style="aspect-ratio: 5 / 3; border-radius: 10px; background: #27272a; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box">
+            <div style="width: 100%; height: 100%; background: #ffffff; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.12); padding: 8px 10px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; color: #000000"><span style="font-family: 'Geist Mono', monospace; font-size: 7px; letter-spacing: .12em">PANTRY</span><span style="font-size: 15px; font-weight: 700; line-height: 1.1">Basmati rice</span><span style="font-size: 8px">Opened 20 Dec 2026</span></div>
+          </div>
+          <span style="font-size: 14px; font-weight: 500">Pantry jar</span>
+        </a>
+        <a href="Mobile-Editor-Dark.dc.html" style="flex: 1; display: flex; flex-direction: column; gap: 8px; text-decoration: none">
+          <div style="aspect-ratio: 5 / 3; border-radius: 10px; background: #27272a; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box">
+            <div style="width: 100%; height: 100%; background: #000000; border-radius: 6px; padding: 8px 10px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; color: #ffffff"><span style="font-size: 15px; font-weight: 700; line-height: 1.1">HDMI</span><span style="font-size: 8px">Living room · TV</span></div>
+          </div>
+          <span style="font-size: 14px; font-weight: 500">Cable tag</span>
+        </a>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-size: 16px; font-weight: 600">Templates</h2>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div style="aspect-ratio: 5 / 3; border-radius: 10px; border: 1px solid #e4e4e7; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; color: #000000; background: #ffffff"><div style="display: flex; flex-direction: column; align-items: center; gap: 2px"><span style="font-size: 16px; font-weight: 700; letter-spacing: .04em">FRAGILE</span><span style="font-size: 8px">Box 3 of 12 · Kitchen</span></div></div>
+          <span style="font-size: 13px; color: #d4d4d8">Moving box</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div style="aspect-ratio: 5 / 3; border-radius: 10px; border: 1px solid #e4e4e7; display: flex; align-items: center; padding: 12px 14px; box-sizing: border-box; color: #000000; background: #ffffff"><div style="display: flex; flex-direction: column; gap: 1px; font-size: 9px; line-height: 1.3"><span style="font-weight: 700; font-size: 10px">[YOUR NAME]</span><span>[Street and number]</span><span>[Postcode, City]</span></div></div>
+          <span style="font-size: 13px; color: #d4d4d8">Return address</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav aria-label="Main" style="position: relative; height: 76px; flex: none; border-top: 1px solid #27272a; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0 4px 10px; background: #09090b">
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 500; text-decoration: none"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Labels</a>
+    <a href="Mobile-Templates.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; color: #a1a1aa; text-decoration: none"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h6v7H4zM14 3h6v7h-6zM4 14h6v7H4zM14 14h6v7h-6z"/></svg>Templates</a>
+    <a href="Mobile-Printers.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; color: #a1a1aa; text-decoration: none"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg>Printers</a>
+    <a href="Mobile-Editor-Dark.dc.html" style="position: absolute; right: 16px; top: -72px; height: 52px; padding: 0 20px 0 16px; border-radius: 14px; background: #fafafa; color: #18181b; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; text-decoration: none; box-shadow: 0 8px 20px -6px rgba(9,9,11,.4)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New label</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

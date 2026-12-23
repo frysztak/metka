@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keyboard shortcuts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Geist,Inter,system-ui,sans-serif;color:#09090b;-webkit-font-smoothing:antialiased}
+a{color:#09090b}a:hover{color:#52525b}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+</style>
+</helmet>
+<div role="dialog" aria-labelledby="ks-title" style="width: 760px; height: 600px; box-sizing: border-box; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 14px; display: flex; flex-direction: column; overflow: hidden">
+  <header style="height: 64px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 24px; border-bottom: 1px solid #e4e4e7">
+    <h1 id="ks-title" style="margin: 0; flex: 1; font-size: 17px; font-weight: 600">Keyboard shortcuts</h1>
+    <span style="font-size: 12px; color: #52525b">Use Ctrl instead of ⌘ on Windows and Linux</span>
+    <a href="Main.dc.html" aria-label="Close" style="width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #52525b"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></a>
+  </header>
+  <div style="flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; padding: 20px 24px; align-content: start">
+    <sc-for list="{{ columns }}" as="col" hint-placeholder-count="2">
+      <div style="display: flex; flex-direction: column; gap: 18px">
+        <sc-for list="{{ col.groups }}" as="g" hint-placeholder-count="2">
+          <section style="display: flex; flex-direction: column; gap: 2px">
+            <h2 style="margin: 0 0 4px; font-size: 12px; font-weight: 500; color: #52525b">{{ g.title }}</h2>
+            <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="4">
+              <div style="height: 30px; display: flex; align-items: center; justify-content: space-between; font-size: 13px">
+                <span>{{ r.label }}</span>
+                <kbd style="font-family: 'Geist Mono', monospace; font-size: 12px; padding: 2px 7px; border: 1px solid #e4e4e7; border-bottom-width: 2px; border-radius: 5px; background: #fafafa">{{ r.keys }}</kbd>
+              </div>
+            </sc-for>
+          </section>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const g = (title, rows) => ({ title, rows: rows.map(([label, keys]) => ({ label, keys })) });
+    return {
+      columns: [
+        { groups: [
+          g('Editing', [['Undo', '⌘ Z'], ['Redo', '⇧ ⌘ Z'], ['Duplicate', '⌘ D'], ['Delete', '⌫'], ['Select all', '⌘ A']]),
+          g('Add element', [['Text', 'T'], ['Barcode', 'B'], ['QR code', 'Q'], ['Image', 'I'], ['Shape', 'R']])
+        ]},
+        { groups: [
+          g('Arrange', [['Nudge 0.1 mm', '← ↑ → ↓'], ['Nudge 1 mm', '⇧ + arrows'], ['Bring forward', '⌘ ]'], ['Send backward', '⌘ ['], ['Lock / unlock', '⇧ ⌘ L']]),
+          g('View & print', [['Zoom to fit', '⇧ 1'], ['Toggle grid', '⌘ \u0027'], ['Print preview', '⇧ P'], ['Print', '⌘ P'], ['Search', '⌘ K']])
+        ]}
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

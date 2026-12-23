@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export dialog</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Geist,Inter,system-ui,sans-serif;color:#09090b;-webkit-font-smoothing:antialiased}
+a{color:#09090b}a:hover{color:#52525b}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div role="dialog" aria-labelledby="ex-title" style="width: 600px; height: 500px; box-sizing: border-box; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 14px; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 20px 24px 0; display: flex; align-items: flex-start; gap: 12px">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 4px">
+      <h1 id="ex-title" style="margin: 0; font-size: 18px; font-weight: 600">Export</h1>
+      <p style="margin: 0; font-size: 14px; color: #52525b">Pantry jar · 50 × 30 mm</p>
+    </div>
+    <a href="Main.dc.html" aria-label="Close" style="width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #52525b"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></a>
+  </header>
+  <div style="flex: 1; padding: 20px 24px; display: flex; flex-direction: column; gap: 18px">
+    <div role="radiogroup" aria-label="Format" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <sc-for list="{{ formats }}" as="f" hint-placeholder-count="4">
+        <button role="radio" aria-checked="{{ f.on }}" onClick="{{ f.pick }}" style="{{ f.style }}">
+          <span style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 14px; font-weight: 600">{{ f.name }}</span><span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: #52525b">{{ f.ext }}</span></span>
+          <span style="font-size: 13px; color: #52525b; text-align: left">{{ f.desc }}</span>
+        </button>
+      </sc-for>
+    </div>
+    <sc-if value="{{ showImageOpts }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center; justify-content: space-between">
+          <span style="font-size: 14px; font-weight: 500">Resolution</span>
+          <div role="radiogroup" aria-label="Resolution" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px; background: #f4f4f5; border-radius: 8px; width: 270px">
+            <button role="radio" aria-checked="true" style="height: 30px; border: 0; border-radius: 6px; background: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,.08); font-size: 13px; font-weight: 500">203 dpi</button>
+            <button role="radio" aria-checked="false" style="height: 30px; border: 0; border-radius: 6px; background: transparent; color: #52525b; font-size: 13px">300 dpi</button>
+            <button role="radio" aria-checked="false" style="height: 30px; border: 0; border-radius: 6px; background: transparent; color: #52525b; font-size: 13px">600 dpi</button>
+          </div>
+        </div>
+        <label style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+          <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 500">Black and white only</span><span style="font-size: 13px; color: #52525b">Exactly as the printer will print it</span></span>
+          <span role="switch" aria-checked="true" style="width: 36px; height: 20px; border-radius: 999px; background: #18181b; position: relative; flex: none"><span style="position: absolute; right: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #ffffff"></span></span>
+        </label>
+      </div>
+    </sc-if>
+    <sc-if value="{{ showFileNote }}" hint-placeholder-val="{{ false }}">
+      <p style="margin: 0; padding: 12px 14px; border-radius: 10px; background: #f4f4f5; font-size: 13px; line-height: 1.5; color: #3f3f46">An open JSON file with every element and setting. Open it in Metka on any device, or share it as a template.</p>
+    </sc-if>
+  </div>
+  <footer style="padding: 16px 24px; border-top: 1px solid #e4e4e7; display: flex; justify-content: flex-end; gap: 10px">
+    <a href="Main.dc.html" style="height: 38px; padding: 0 16px; border: 1px solid #e4e4e7; border-radius: 8px; display: flex; align-items: center; font-size: 14px; font-weight: 500; text-decoration: none">Cancel</a>
+    <button style="height: 38px; padding: 0 16px; border: 0; border-radius: 8px; background: #18181b; color: #fafafa; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>{{ cta }}</button>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":600,"height":500}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { fmt: 'png' }; }
+  renderVals() {
+    const list = [
+      ['png', 'Image', '.png', 'For sharing or other print apps'],
+      ['pdf', 'PDF', '.pdf', 'Exact size, for office printers'],
+      ['svg', 'Vector', '.svg', 'Scales without blur'],
+      ['json', 'Metka file', '.json', 'Editable, open format']
+    ];
+    const fmt = this.state.fmt;
+    const cur = list.find((f) => f[0] === fmt);
+    return {
+      formats: list.map(([id, name, ext, desc]) => ({
+        name, ext, desc, on: id === fmt,
+        pick: () => this.setState({ fmt: id }),
+        style: 'min-height: 76px; padding: 12px 14px; border-radius: 10px; background: #ffffff; display: flex; flex-direction: column; gap: 4px; cursor: pointer; ' + (id === fmt ? 'border: 1.5px solid #18181b; box-shadow: 0 0 0 3px #e4e4e7' : 'border: 1px solid #e4e4e7')
+      })),
+      showImageOpts: fmt === 'png' || fmt === 'pdf',
+      showFileNote: fmt === 'json',
+      cta: 'Export ' + cur[2]
+    };
+  }
+}
+</script>
+</body>
+</html>
