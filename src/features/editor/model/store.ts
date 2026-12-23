@@ -6,6 +6,7 @@ import {
   type ElementPatch,
   getCanvasSize,
   getElement,
+  isSameDocument,
   type LabelDefinition,
   type LabelDocument,
   type LabelElement,
@@ -16,17 +17,7 @@ import {
   type Size,
   type SnapGuide,
 } from '@/lib/label'
-import {
-  amend,
-  commit,
-  createHistory,
-  type History,
-  isSameDocument,
-  redo,
-  seal,
-  select,
-  undo,
-} from './history'
+import { amend, commit, createHistory, type History, redo, seal, select, undo } from './history'
 import {
   clampView,
   fitView,
@@ -40,6 +31,8 @@ import {
 
 /** What a gesture shows before it is committed. */
 export interface LiveState {
+  /** The committed document it was computed from. */
+  base: LabelDocument
   document: LabelDocument
   guides: readonly SnapGuide[]
   kind: 'move' | 'resize' | 'rotate'
@@ -287,12 +280,12 @@ export class EditorStore {
     this.#set({ live: { ...live, document: this.#options.reflow(live.document) } })
   }
 
-  /** Makes what is shown a single step. */
+  /** Makes what is shown a single step, unless the document has changed since: that would be lost. */
   commitGesture(): void {
     const { live } = this.#state
     if (!live) return
     this.#set({ live: null })
-    this.edit(() => live.document)
+    if (live.base === this.document) this.edit(() => live.document)
   }
 
   cancelGesture(): void {

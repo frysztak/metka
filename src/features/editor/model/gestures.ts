@@ -2,9 +2,11 @@
 import {
   type Box,
   getBoxPoint,
+  getCanvasSize,
   getCenter,
   getElement,
   handlePositions,
+  isSameElement,
   isTextLike,
   type LabelDocument,
   type LabelElement,
@@ -122,6 +124,21 @@ function resize(
     document: resizeElement(base, id, handle, corrected),
     guides: snapped.guides.filter((guide) => (guide.axis === 'x' ? fx !== 0.5 : fy !== 0.5)),
   }
+}
+
+/**
+ * The same gesture on a document that was changed in the meantime, e.g. by a picture that has been
+ * decoded. `null` if what is being dragged, or the label, is not the same any more.
+ */
+export function rebaseGesture(gesture: Gesture, base: LabelDocument): Gesture | null {
+  const ids = gesture.kind === 'move' ? gesture.ids : [gesture.id]
+  const isUntouched = ids.every((id) => {
+    const [before, after] = [getElement(gesture.base, id), getElement(base, id)]
+    return before !== undefined && after !== undefined && isSameElement(before, after)
+  })
+  const [from, to] = [getCanvasSize(gesture.base.label), getCanvasSize(base.label)]
+  const isSameSize = from.width === to.width && from.height === to.height
+  return isUntouched && isSameSize ? { ...gesture, base } : null
 }
 
 /** The document while the pointer is at `point`. */
