@@ -4,6 +4,7 @@ import { getLocale } from '@/paraglide/runtime'
 import type { ContentContext } from './content'
 import { resolveText } from './content'
 import { createElement } from './document'
+import { getIconName } from './icon-names'
 import type { IssueCode } from './render/issues'
 import {
   type ElementOf,
@@ -78,14 +79,29 @@ export const getMediaTypeName = (type: MediaType) => mediaTypeNames[type]()
 export const getFontWeightName = (weight: FontWeight) => weightNames[weight]()
 export const getIssueMessage = (code: IssueCode) => issueMessages[code]()
 
-/** Name in the layer list: the one given by the user, else the text, else the type. */
+const MAX_EXCERPT = 30
+
+/** `EAN-13 · 5901234123457`: several codes on a label can only be told apart by their content. */
+function getCodeName(type: string, value: string): string {
+  const text = value.trim().replace(/\s+/g, ' ')
+  if (text === '') return type
+  const characters = Array.from(text)
+  const isLong = characters.length > MAX_EXCERPT
+  return `${type} · ${isLong ? `${characters.slice(0, MAX_EXCERPT).join('')}…` : text}`
+}
+
+/** Name in the layer list: the one given by the user, else from the content, else the type. */
 export function getLayerName(element: LabelElement, context?: ContentContext): string {
   if (element.name !== '') return element.name
   if (isTextLike(element)) {
     const firstLine = resolveText(element, context).trim().split('\n')[0]
     if (firstLine) return firstLine
   }
-  return getElementTypeName(element.type)
+  if (element.type === 'barcode')
+    return getCodeName(symbologyNames[element.symbology], element.value)
+  if (element.type === 'qr') return getCodeName(getElementTypeName('qr'), element.value)
+  const iconName = element.type === 'icon' ? getIconName(element.icon) : null
+  return iconName ?? getElementTypeName(element.type)
 }
 
 /** `50 × 30 mm`, `40 mm round`, `12 mm tape`, with the user's units and decimal separator. */

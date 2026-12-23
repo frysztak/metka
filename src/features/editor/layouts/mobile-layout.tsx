@@ -56,11 +56,12 @@ import { getSelectionTitle, PropertyFields } from '../panels/properties'
 import { CompactTextFields } from '../panels/text-fields'
 import { ElementIssues, TypeFields } from '../panels/type-fields'
 import { getSaveStatusText } from '../saving'
+import { useIssues } from '../use-issues'
 
-/** Room for the toolbar above and the buttons below the label. */
-export const mobileInsets = { top: 84, right: 20, bottom: 88, left: 20 }
+/** Room for the toolbar and the rotate handle above, and the buttons below the label. */
+export const mobileInsets = { top: 104, right: 20, bottom: 88, left: 20 }
 /** For phones held sideways, where the buttons are next to the label. */
-export const shortInsets = { top: 76, right: 72, bottom: 20, left: 72 }
+export const shortInsets = { top: 96, right: 72, bottom: 20, left: 72 }
 
 type Sheet = 'label' | 'layers' | 'more'
 
@@ -86,15 +87,18 @@ export function MobileLayout(props: MobileLayoutProps) {
         >
           {props.canvas}
           <MobileSelectionToolbar />
-          <IssuesButton className="top-4 right-3 max-[430px]:top-17" />
-          <Button
-            variant="outline"
-            className="absolute bottom-8 left-4 [@media(max-height:500px)]:bottom-3 z-10 h-10 rounded-lg bg-background px-3 text-[13px] shadow-none dark:bg-background"
-            onClick={() => setSheet('layers')}
-          >
-            <LayersIcon className="size-4.5" strokeWidth={1.75} />
-            {m.editor_layers()}
-          </Button>
+          {/* Below the label, where nothing of it can be covered. */}
+          <div className="absolute bottom-8 left-4 z-10 flex gap-2 [@media(max-height:500px)]:bottom-3">
+            <Button
+              variant="outline"
+              className="h-10 rounded-lg bg-background px-3 text-[13px] shadow-none dark:bg-background"
+              onClick={() => setSheet('layers')}
+            >
+              <LayersIcon className="size-4.5" strokeWidth={1.75} />
+              {m.editor_layers()}
+            </Button>
+            <IssuesButton className="rounded-lg shadow-none" />
+          </div>
           <ZoomButton />
         </main>
         <PropertySheet isExpanded={props.isExpanded} onExpandedChange={props.onExpandedChange} />
@@ -195,7 +199,8 @@ function ZoomButton() {
   const { store } = useEditorContext()
   const percent = useEditor((state) => toPercent(state.view.scale))
   const isUntouched = useEditor((state) => state.autoFit)
-  // There is no room for the hint when the phone is held sideways.
+  const hasIssues = useIssues().length > 0
+  // There is no room for the hint next to the issues, or when the phone is held sideways.
   const isShort = useMediaQuery('(max-height: 500px)')
   return (
     <Button
@@ -204,7 +209,7 @@ function ZoomButton() {
       className="absolute right-4 bottom-8 [@media(max-height:500px)]:bottom-3 z-10 h-10 rounded-lg bg-background px-3 text-[13px] font-normal tabular-nums shadow-none dark:bg-background"
       onClick={() => store.zoomToFit()}
     >
-      {isUntouched && !isShort ? m.editor_pinch_to_zoom({ percent }) : `${percent}%`}
+      {isUntouched && !isShort && !hasIssues ? m.editor_pinch_to_zoom({ percent }) : `${percent}%`}
     </Button>
   )
 }

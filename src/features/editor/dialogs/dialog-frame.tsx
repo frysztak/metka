@@ -1,5 +1,5 @@
 import { XIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
@@ -13,6 +13,8 @@ interface DialogFrameProps {
   note?: string
   className?: string
   footer?: ReactNode
+  /** Default: the first control, which is the close button. */
+  initialFocus?: RefObject<HTMLElement | null>
   children: ReactNode
 }
 
@@ -22,6 +24,7 @@ export function DialogFrame(props: DialogFrameProps) {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
         showCloseButton={false}
+        initialFocus={props.initialFocus}
         className={cn(
           'flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0',
           props.className,

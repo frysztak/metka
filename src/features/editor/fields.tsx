@@ -29,12 +29,13 @@ interface IconButtonProps extends ComponentProps<typeof Button> {
   tooltipSide?: 'top' | 'bottom' | 'left' | 'right'
 }
 
-/** Button without text: the label is announced, and shown when hovering. */
+/** The label is announced, and shown when hovering. */
 export function IconButton({
   label,
   icon: Icon,
   shortcut,
   tooltipSide = 'bottom',
+  children,
   ...props
 }: IconButtonProps) {
   return (
@@ -43,6 +44,7 @@ export function IconButton({
         render={
           <Button variant="ghost" size="icon-sm" aria-label={label} {...props}>
             <Icon strokeWidth={1.75} />
+            {children}
           </Button>
         }
       />
@@ -208,7 +210,7 @@ export function InsetLengthInput({
   ...props
 }: Omit<NumberInputProps, 'format' | 'parse' | 'step'> & { letter: string }) {
   return (
-    <div className="relative">
+    <div className="relative" title={props['aria-label']}>
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center font-mono text-[13px] text-muted-foreground"

@@ -229,6 +229,7 @@ export function ConflictDialog(props: { state: SaveState; autosave: Autosave<Lab
   const { store } = useEditorContext()
   const document = useDocument()
   const [isTaking, setTaking] = useState(false)
+  const keepMine = useRef<HTMLButtonElement>(null)
   const isOpen = state.status === 'conflict'
 
   const takeTheirs = async () => {
@@ -244,7 +245,7 @@ export function ConflictDialog(props: { state: SaveState; autosave: Autosave<Lab
 
   return (
     <AlertDialog open={isOpen}>
-      <AlertDialogContent>
+      <AlertDialogContent initialFocus={keepMine}>
         <AlertDialogHeader>
           <AlertDialogTitle>{m.editor_conflict_title()}</AlertDialogTitle>
           <AlertDialogDescription>{m.editor_conflict_body()}</AlertDialogDescription>
@@ -265,6 +266,7 @@ export function ConflictDialog(props: { state: SaveState; autosave: Autosave<Lab
             {m.editor_conflict_use_theirs()}
           </Button>
           <Button
+            ref={keepMine}
             className="max-lg:h-11"
             disabled={isTaking}
             onClick={() => void autosave.overwrite()}
@@ -310,12 +312,13 @@ export function LeaveGuard({ autosave }: { autosave: Autosave<LabelDocument> }) 
     enableBeforeUnload: false,
     withResolver: true,
   })
+  const stay = useRef<HTMLButtonElement>(null)
   const isBlocked = blocker.status === 'blocked'
   return (
     <>
       {isLeaving && <output className="sr-only">{m.editor_saving()}</output>}
       <AlertDialog open={isBlocked} onOpenChange={(isOpen) => !isOpen && blocker.reset?.()}>
-        <AlertDialogContent>
+        <AlertDialogContent initialFocus={stay}>
           <AlertDialogHeader>
             <AlertDialogTitle>{m.editor_leave_title()}</AlertDialogTitle>
             <AlertDialogDescription>{m.editor_leave_body()}</AlertDialogDescription>
@@ -332,7 +335,7 @@ export function LeaveGuard({ autosave }: { autosave: Autosave<LabelDocument> }) 
             >
               {m.editor_leave_discard()}
             </Button>
-            <Button className="max-lg:h-11" onClick={() => blocker.reset?.()}>
+            <Button ref={stay} className="max-lg:h-11" onClick={() => blocker.reset?.()}>
               {m.editor_leave_stay()}
             </Button>
           </AlertDialogFooter>

@@ -128,7 +128,15 @@ import {
 
 type IconNode = typeof Star
 
-export const iconGroups = ['symbols', 'kitchen', 'home', 'tech', 'shipping', 'living'] as const
+export const iconGroups = [
+  'symbols',
+  'kitchen',
+  'home',
+  'tech',
+  'shipping',
+  'people',
+  'nature',
+] as const
 export type IconGroup = (typeof iconGroups)[number]
 
 /** Ids are Lucide's names (kebab case), so https://lucide.dev shows them. Never rename one. */
@@ -159,7 +167,6 @@ const nodes = {
     'dollar-sign': DollarSign,
     euro: Euro,
     gift: Gift,
-    cross: Cross,
   },
   kitchen: {
     utensils: Utensils,
@@ -245,15 +252,25 @@ const nodes = {
     globe: Globe,
     'shopping-cart': ShoppingCart,
     'shopping-bag': ShoppingBag,
+    car: Car,
+    bike: Bike,
+    fuel: Fuel,
   },
-  living: {
+  people: {
     user: User,
     users: Users,
     baby: Baby,
+    footprints: Footprints,
+    cross: Cross,
+    pill: Pill,
+    syringe: Syringe,
+    dumbbell: Dumbbell,
+    music: Music,
+  },
+  nature: {
     dog: Dog,
     cat: Cat,
     'paw-print': PawPrint,
-    footprints: Footprints,
     leaf: Leaf,
     sprout: Sprout,
     'flower-2': Flower2,
@@ -261,23 +278,20 @@ const nodes = {
     sun: Sun,
     moon: Moon,
     cloud: Cloud,
-    bike: Bike,
-    car: Car,
-    fuel: Fuel,
-    music: Music,
-    dumbbell: Dumbbell,
-    pill: Pill,
-    syringe: Syringe,
   },
 } satisfies Record<IconGroup, Record<string, IconNode>>
 
+type KeyOf<T> = T extends unknown ? keyof T : never
+export type IconId = KeyOf<(typeof nodes)[IconGroup]> & string
+
 export interface LabelIcon {
-  id: string
+  id: IconId
   group: IconGroup
 }
 
 export const iconCatalogue: readonly LabelIcon[] = iconGroups.flatMap((group) =>
-  Object.keys(nodes[group]).map((id) => ({ id, group })),
+  // The keys are exactly the ids, which `Object.keys` does not tell.
+  (Object.keys(nodes[group]) as IconId[]).map((id) => ({ id, group })),
 )
 
 /** Side of the square grid the paths are drawn on. */

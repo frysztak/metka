@@ -245,27 +245,25 @@ function DateFields({ element }: { element: DateElement }) {
           />
         </Field>
       </div>
-      <div className="grid grid-cols-2 gap-2.5">
-        <ChoiceField
-          label={m.editor_date_format()}
-          value={element.format}
-          options={dateFormats.map((format) => ({
-            value: format,
-            label: formatDate(value, format, element.locale),
-          }))}
-          onChange={(format) => change({ format })}
-        />
-        <ChoiceField<DateLocale>
-          label={m.editor_date_language()}
-          value={element.locale}
-          // Languages are listed under their own names.
-          options={[
-            { value: 'en', label: 'English' },
-            { value: 'pl', label: 'Polski' },
-          ]}
-          onChange={(locale) => change({ locale })}
-        />
-      </div>
+      <ChoiceField
+        label={m.editor_date_format()}
+        value={element.format}
+        options={dateFormats.map((format) => ({
+          value: format,
+          label: formatDate(value, format, element.locale),
+        }))}
+        onChange={(format) => change({ format })}
+      />
+      <ChoiceField<DateLocale>
+        label={m.editor_date_language()}
+        value={element.locale}
+        // Languages are listed under their own names.
+        options={[
+          { value: 'en', label: 'English' },
+          { value: 'pl', label: 'Polski' },
+        ]}
+        onChange={(locale) => change({ locale })}
+      />
       <AffixFields element={element} />
     </>
   )

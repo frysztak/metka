@@ -6,7 +6,10 @@ import {
   duplicateElements,
   type ElementPatch,
   type ElementType,
+  getBounds,
   getCanvasSize,
+  getCenter,
+  getElement,
   getUnionBounds,
   type LabelAlignment,
   type LabelDocument,
@@ -31,17 +34,26 @@ import { alignToEachOther, distributeElements } from './model/arrange'
 import type { EditorStore } from './model/store'
 import { followTextHeight } from './model/text-box'
 
-/** New elements that would cover another one of the same kind exactly are moved by this. */
+/** New elements that would lie exactly on another one are moved by this. */
 const CASCADE = 2
+
+const isNear = (a: Point, b: Point) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5
 
 function cascade(document: LabelDocument, element: LabelElement): LabelElement {
   const canvas = getCanvasSize(document.label)
   let { x, y } = element
-  const isTaken = () =>
-    document.elements.some(
-      (other) =>
-        other.type === element.type && Math.abs(other.x - x) < 0.5 && Math.abs(other.y - y) < 0.5,
+  // Of any type: in the middle of the label they differ in size, but not in their centre. A frame or
+  // background is meant to have something on it.
+  const others = document.elements.filter(
+    (other) =>
+      !other.hidden && (other.width < canvas.width * 0.9 || other.height < canvas.height * 0.9),
+  )
+  const isTaken = () => {
+    const placed = { ...element, x, y }
+    return others.some(
+      (other) => isNear(getCenter(other), getCenter(placed)) || isNear(other, placed),
     )
+  }
   while (isTaken() && x + CASCADE < canvas.width && y + CASCADE < canvas.height) {
     x = roundMm(x + CASCADE)
     y = roundMm(y + CASCADE)
@@ -158,13 +170,46 @@ export function patchText(
   )
 }
 
-/** For the position and size fields. */
+/** Sets the box itself, before its rotation. */
 export function setRect(store: EditorStore, element: LabelElement, changes: Partial<Rect>): void {
   const { x, y, width, height } = element
   store.edit((document) => {
     const next = setElementRect(document, element.id, { x, y, width, height, ...changes })
     const isWidthOnly = changes.width !== undefined && changes.height === undefined
     return isWidthOnly ? followTextHeight(document, next, [element.id], canvasMeasurer) : next
+  })
+}
+
+/**
+ * For the position and size fields. `x` and `y` are the left and top edge of what is seen, like the
+ * rulers, alignment and the fields of several elements have it; `width` and `height` are the
+ * element's own. A rotated element keeps its edges when its size changes.
+ */
+export function setVisibleRect(
+  store: EditorStore,
+  id: string,
+  { x, y, ...size }: Partial<Rect>,
+): void {
+  store.edit((document) => {
+    const element = getElement(document, id)
+    if (!element) return document
+    const { x: left, y: top, width, height } = element
+    let next = document
+    if (size.width !== undefined || size.height !== undefined) {
+      next = setElementRect(document, id, { x: left, y: top, width, height, ...size })
+      if (size.height === undefined) next = followTextHeight(document, next, [id], canvasMeasurer)
+    }
+    const resized = getElement(next, id)
+    if (!resized) return document
+    const [from, to] = [getBounds(element), getBounds(resized)]
+    const isTurned = element.rotation !== 0
+    const target = { x: x ?? (isTurned ? from.x : to.x), y: y ?? (isTurned ? from.y : to.y) }
+    return setElementRect(next, id, {
+      width: resized.width,
+      height: resized.height,
+      x: roundMm(resized.x + target.x - to.x),
+      y: roundMm(resized.y + target.y - to.y),
+    })
   })
 }
 
