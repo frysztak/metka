@@ -1,0 +1,292 @@
+/** Everything about the state of saving: the note in the header, banners and dialogs. */
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useBlocker, useNavigate } from '@tanstack/react-router'
+import { TRPCClientError } from '@trpc/client'
+import { CheckIcon, CloudOffIcon, TriangleAlertIcon } from 'lucide-react'
+import { type ReactNode, useEffect, useState } from 'react'
+import { LabelCanvas } from '@/components/label-canvas'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
+import type { Autosave, AutosaveState } from '@/lib/autosave'
+import { getCanvasSize, type LabelDocument } from '@/lib/label'
+import { prepareLabel } from '@/lib/label/render'
+import { queryClient, trpc } from '@/lib/trpc'
+import { cn } from '@/lib/utils'
+import { m } from '@/paraglide/messages'
+import { useDocument, useEditorContext } from './context'
+
+export type SaveState = AutosaveState<LabelDocument>
+
+/** Without `data` the answer did not come from the API: no connection, or a proxy's error page. */
+const isUnreachable = (error: unknown) =>
+  !(error instanceof TRPCClientError) || error.data === undefined || error.data === null
+
+const isDeleted = (error: unknown) =>
+  error instanceof TRPCClientError &&
+  typeof error.data === 'object' &&
+  error.data !== null &&
+  'code' in error.data &&
+  error.data.code === 'NOT_FOUND'
+
+const RETRY_MS = 4000
+const CHECK_MS = 30_000
+
+/**
+ * Whether the server answers. Looks more often while it does not, and saves what is waiting as soon
+ * as it is back.
+ */
+export function useServer(autosave: Autosave<LabelDocument>, state: SaveState): boolean {
+  const hasFailed = state.status === 'error' && isUnreachable(state.error)
+  const health = useQuery(
+    trpc.health.queryOptions(undefined, {
+      retry: false,
+      staleTime: 0,
+      refetchInterval: (query) =>
+        hasFailed || query.state.status === 'error' ? RETRY_MS : CHECK_MS,
+    }),
+  )
+  const isHealthy = health.isSuccess
+  const checkedAt = health.dataUpdatedAt
+  useEffect(() => {
+    const isWaiting = autosave.getState().status === 'error'
+    if (hasFailed && isHealthy && checkedAt > 0 && isWaiting) void autosave.retry()
+  }, [autosave, hasFailed, isHealthy, checkedAt])
+  return !health.isError && !(hasFailed && !isHealthy)
+}
+
+export function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
+  const content: Record<SaveState['status'], ReactNode> = {
+    saved: (
+      <>
+        <CheckIcon className="size-3.5" strokeWidth={1.75} />
+        {m.editor_saved()}
+      </>
+    ),
+    saving: (
+      <>
+        <Spinner className="size-3.5" />
+        {m.editor_saving()}
+      </>
+    ),
+    error: (
+      <>
+        <CloudOffIcon className="size-3.5" strokeWidth={1.75} />
+        {m.editor_not_saved()}
+      </>
+    ),
+    conflict: (
+      <>
+        <TriangleAlertIcon className="size-3.5" strokeWidth={1.75} />
+        {m.editor_not_saved()}
+      </>
+    ),
+  }
+  const hasProblem = state.status === 'error' || state.status === 'conflict'
+  return (
+    <span className="flex items-center gap-1.5">
+      <output
+        className={cn(
+          'flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground',
+          hasProblem && 'text-destructive',
+        )}
+      >
+        {content[state.status]}
+      </output>
+      {state.status === 'error' && (
+        <Button variant="outline" size="xs" onClick={onRetry}>
+          {m.action_retry()}
+        </Button>
+      )}
+    </span>
+  )
+}
+
+/** The same in one word, for the header on phones. */
+export function getSaveStatusText(state: SaveState): string {
+  if (state.status === 'saved') return m.editor_saved()
+  return state.status === 'saving' ? m.editor_saving() : m.editor_not_saved()
+}
+
+function Banner({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div
+      role="alert"
+      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
+    >
+      <TriangleAlertIcon className="size-4 shrink-0" strokeWidth={1.75} />
+      <p className="min-w-60 flex-1">{children}</p>
+      {action}
+    </div>
+  )
+}
+
+interface SaveBannerProps {
+  state: SaveState
+  isReachable: boolean
+  name: string
+  onRetry: () => void
+}
+
+export function SaveBanner({ state, isReachable, name, onRetry }: SaveBannerProps) {
+  if (state.status === 'error' && isDeleted(state.error)) return <DeletedBanner name={name} />
+  if (!isReachable) return <Banner>{m.editor_server_unreachable()}</Banner>
+  if (state.status !== 'error' || isUnreachable(state.error)) return null
+  return (
+    <Banner
+      action={
+        <Button variant="outline" size="sm" className="text-foreground" onClick={onRetry}>
+          {m.action_retry()}
+        </Button>
+      }
+    >
+      {m.editor_save_refused()}
+    </Banner>
+  )
+}
+
+/** The label was deleted on another device while it was open here. */
+function DeletedBanner({ name }: { name: string }) {
+  const document = useDocument()
+  const navigate = useNavigate()
+  const create = useMutation(
+    trpc.labels.create.mutationOptions({
+      onSuccess: async (label) => {
+        void queryClient.invalidateQueries(trpc.labels.list.pathFilter())
+        await navigate({
+          to: '/labels/$labelId',
+          params: { labelId: label.id },
+          replace: true,
+          ignoreBlocker: true,
+        })
+      },
+    }),
+  )
+  return (
+    <Banner
+      action={
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-foreground"
+          disabled={create.isPending}
+          onClick={() => create.mutate({ name, document })}
+        >
+          {m.editor_save_as_new()}
+        </Button>
+      }
+    >
+      {m.editor_deleted_elsewhere()}
+    </Banner>
+  )
+}
+
+const PREVIEW = { width: 200, height: 130 }
+
+/** Asks which version to keep after the label was changed on another device or in another tab. */
+export function ConflictDialog(props: { state: SaveState; autosave: Autosave<LabelDocument> }) {
+  const { state, autosave } = props
+  const { store } = useEditorContext()
+  const document = useDocument()
+  const isOpen = state.status === 'conflict'
+
+  const takeTheirs = async () => {
+    const theirs = autosave.acceptCurrent()
+    if (!theirs) return
+    // A missing font is no reason to stay on the wrong version.
+    store.replaceDocument(await prepareLabel(theirs).catch(() => theirs))
+  }
+
+  return (
+    <AlertDialog open={isOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{m.editor_conflict_title()}</AlertDialogTitle>
+          <AlertDialogDescription>{m.editor_conflict_body()}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {isOpen && (
+          <div className="grid grid-cols-2 gap-3">
+            <Version title={m.editor_conflict_mine()} document={document} />
+            <Version title={m.editor_conflict_theirs()} document={state.current.document} />
+          </div>
+        )}
+        <AlertDialogFooter>
+          <Button variant="outline" className="max-lg:h-11" onClick={() => void takeTheirs()}>
+            {m.editor_conflict_use_theirs()}
+          </Button>
+          <Button className="max-lg:h-11" onClick={() => void autosave.overwrite()}>
+            {m.editor_conflict_keep_mine()}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+function Version({ title, document }: { title: string; document: LabelDocument }) {
+  const { width, height } = getCanvasSize(document.label)
+  const scale = Math.min(PREVIEW.width / width, PREVIEW.height / height)
+  return (
+    <figure className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex h-40 items-center justify-center overflow-hidden rounded-lg border bg-muted">
+        <LabelCanvas document={document} pixelsPerMm={scale * 0.8} aria-label={title} />
+      </div>
+      <figcaption className="text-center text-[13px] text-muted-foreground">{title}</figcaption>
+    </figure>
+  )
+}
+
+const LEAVE_TIMEOUT_MS = 3000
+
+/** Saves before going to another page, and asks if that does not work. */
+export function LeaveGuard({ autosave }: { autosave: Autosave<LabelDocument> }) {
+  const [isLeaving, setLeaving] = useState(false)
+  const blocker = useBlocker({
+    shouldBlockFn: async () => {
+      if (autosave.getState().status === 'saved') return false
+      setLeaving(true)
+      const timeout = new Promise<void>((resolve) => {
+        setTimeout(resolve, LEAVE_TIMEOUT_MS)
+      })
+      await Promise.race([autosave.flush(), timeout])
+      setLeaving(false)
+      return autosave.getState().status !== 'saved'
+    },
+    // Closing the tab is covered by `useLabelAutosave`.
+    enableBeforeUnload: false,
+    withResolver: true,
+  })
+  const isBlocked = blocker.status === 'blocked'
+  return (
+    <>
+      {isLeaving && <output className="sr-only">{m.editor_saving()}</output>}
+      <AlertDialog open={isBlocked} onOpenChange={(isOpen) => !isOpen && blocker.reset?.()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{m.editor_leave_title()}</AlertDialogTitle>
+            <AlertDialogDescription>{m.editor_leave_body()}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button
+              variant="outline"
+              className="text-destructive max-lg:h-11"
+              onClick={() => blocker.proceed?.()}
+            >
+              {m.editor_leave_discard()}
+            </Button>
+            <Button className="max-lg:h-11" onClick={() => blocker.reset?.()}>
+              {m.editor_leave_stay()}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
