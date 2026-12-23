@@ -851,5 +851,19 @@
   "shortcuts_arrows": "Strzałki",
   "shortcuts_space": "Spacja",
   "shortcuts_drag": "przeciągnij",
-  "editor_barcode_short": "Kreskowy"
+  "editor_barcode_short": "Kreskowy",
+  "backup_progress": "Etykiety: {done} z {total}",
+  "backup_import_interrupted": "Import przerwano przed końcem. Zaimportuj ponownie, aby dodać resztę; nic nie zostanie dodane dwa razy.",
+  "backup_unreadable": [
+    {
+      "declarations": ["input count", "local form = count: plural"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} etykieta jest uszkodzona lub pochodzi z nowszej wersji programu Metka. Jest w pliku, ale ta wersja jej nie zaimportuje.",
+        "form=few": "{count} etykiety są uszkodzone lub pochodzą z nowszej wersji programu Metka. Są w pliku, ale ta wersja ich nie zaimportuje.",
+        "form=many": "{count} etykiet jest uszkodzonych lub pochodzi z nowszej wersji programu Metka. Są w pliku, ale ta wersja ich nie zaimportuje.",
+        "form=other": "{count} etykiety jest uszkodzone lub pochodzi z nowszej wersji programu Metka. Są w pliku, ale ta wersja ich nie zaimportuje."
+      }
+    }
+  ]
 }

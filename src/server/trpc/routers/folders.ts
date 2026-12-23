@@ -1,13 +1,25 @@
 import { count, eq } from 'drizzle-orm'
 import { createId } from '@/lib/id'
 import { nameSchema } from '@/lib/label'
+import { foldText } from '@/lib/text'
+import type { Db } from '@/server/db/client'
 import { folders, labels } from '@/server/db/schema'
 import { z } from 'zod'
-import { orNotFound } from '../errors'
+import { conflict, orNotFound } from '../errors'
 import { publicProcedure, router } from '../init'
 import { byId } from '../inputs'
 
 const nameCollator = new Intl.Collator('pl', { sensitivity: 'base', numeric: true })
+
+/** Whether two folders may not exist side by side: names that differ only in case or diacritics. */
+export const isSameFolderName = (a: string, b: string): boolean => foldText(a) === foldText(b)
+
+function assertNameIsFree(db: Pick<Db, 'select'>, name: string, exceptId?: string) {
+  const rows = db.select({ id: folders.id, name: folders.name }).from(folders).all()
+  if (rows.some((row) => row.id !== exceptId && isSameFolderName(row.name, name))) {
+    throw conflict('A folder with this name already exists')
+  }
+}
 
 export const foldersRouter = router({
   /** Folders by name, with numbers of labels for the sidebar and for "18 labels" in the settings. */
@@ -30,29 +42,33 @@ export const foldersRouter = router({
     }
   }),
 
-  create: publicProcedure
-    .input(z.object({ name: nameSchema }))
-    .mutation(({ ctx, input }) =>
-      ctx.db
+  /** `CONFLICT` if there is a folder with this name. */
+  create: publicProcedure.input(z.object({ name: nameSchema })).mutation(({ ctx, input }) =>
+    ctx.db.transaction((tx) => {
+      assertNameIsFree(tx, input.name)
+      return tx
         .insert(folders)
         .values({ id: createId(), name: input.name, createdAt: Date.now() })
         .returning()
-        .get(),
-    ),
+        .get()
+    }),
+  ),
 
-  rename: publicProcedure
-    .input(byId.extend({ name: nameSchema }))
-    .mutation(({ ctx, input }) =>
-      orNotFound(
-        ctx.db
+  /** `CONFLICT` if another folder has this name. */
+  rename: publicProcedure.input(byId.extend({ name: nameSchema })).mutation(({ ctx, input }) =>
+    ctx.db.transaction((tx) => {
+      assertNameIsFree(tx, input.name, input.id)
+      return orNotFound(
+        tx
           .update(folders)
           .set({ name: input.name })
           .where(eq(folders.id, input.id))
           .returning()
           .get(),
         'Folder',
-      ),
-    ),
+      )
+    }),
+  ),
 
   /** Keeps the labels; they end up without a folder. */
   delete: publicProcedure

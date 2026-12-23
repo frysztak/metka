@@ -3,12 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useCreateLabel } from '@/features/home/create-label'
 import { LabelSizeDialog } from '@/features/label-size/label-size-dialog'
-import {
-  type BackupFile,
-  type DocumentErrorCode,
-  MAX_FILE_LENGTH,
-  parseMetkaFile,
-} from '@/lib/label'
+import { type BackupFile, type DocumentErrorCode, openMetkaFile } from '@/lib/label'
 import { m } from '@/paraglide/messages'
 import { type AppActions, AppActionsContext } from './app-actions-context'
 import { CommandPalette } from './command-palette'
@@ -29,12 +24,7 @@ export function AppActionsProvider({ children }: { children: ReactNode }) {
 
   /** A label is added and opened, a backup is imported after a confirmation. */
   const openFile = async (file: File) => {
-    const parsed =
-      file.size > MAX_FILE_LENGTH
-        ? ({ kind: 'error', code: 'too-large' } as const)
-        : await file
-            .text()
-            .then(parseMetkaFile, () => ({ kind: 'error', code: 'invalid' }) as const)
+    const parsed = await openMetkaFile(file)
     if (parsed.kind === 'error') toast.error(fileErrors[parsed.code]())
     else if (parsed.kind === 'backup') setBackup(parsed.file)
     else create(parsed.file.name, parsed.file.document)

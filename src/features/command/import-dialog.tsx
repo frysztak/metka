@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { showMutationError, useIsOffline } from '@/components/layout/server-connection'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,8 +10,10 @@ import {
   DialogFooter,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Progress } from '@/components/ui/progress'
+import { type BackupProgress, importBackup } from '@/lib/backup'
 import type { BackupFile } from '@/lib/label'
-import { queryClient, trpc } from '@/lib/trpc'
+import { queryClient, trpcClient } from '@/lib/trpc'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 
@@ -25,11 +27,18 @@ export function ImportDialog({
 }) {
   // Stays while the dialog fades out.
   const [shown, setShown] = useState(backup)
+  const [isRunning, setIsRunning] = useState(false)
   if (backup && backup !== shown) setShown(backup)
   return (
-    <Dialog open={backup !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open={backup !== null}
+      // Importing is stopped with the button, not by a click next to the dialog.
+      onOpenChange={(open) => !open && !isRunning && onClose()}
+    >
       <DialogContent showCloseButton={false}>
-        {shown && <ImportSteps key={shown.exportedAt} backup={shown} />}
+        {shown && (
+          <ImportSteps key={shown.exportedAt} backup={shown} onRunningChange={setIsRunning} />
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -49,14 +58,32 @@ const describe = ({ labels, folders, sizes, settings = 0 }: Counts): string[] =>
   ...(settings > 0 ? [m.home_setting_count({ count: settings })] : []),
 ]
 
-function ImportSteps({ backup }: { backup: BackupFile }) {
+interface ImportStepsProps {
+  backup: BackupFile
+  onRunningChange: (isRunning: boolean) => void
+}
+
+function ImportSteps({ backup, onRunningChange }: ImportStepsProps) {
   const isOffline = useIsOffline()
-  const run = useMutation(
-    trpc.backup.import.mutationOptions({
-      onSuccess: () => queryClient.invalidateQueries(),
-      onError: showMutationError,
-    }),
-  )
+  const abort = useRef<AbortController>(null)
+  const [progress, setProgress] = useState<BackupProgress | null>(null)
+  const run = useMutation({
+    mutationFn: (signal: AbortSignal) =>
+      importBackup(trpcClient.backup, backup, { signal, onProgress: setProgress }),
+    onMutate: () => onRunningChange(true),
+    onError: (error, signal) => {
+      if (!signal.aborted) showMutationError(error)
+    },
+    onSettled: () => {
+      onRunningChange(false)
+      // After a failure too, because a part may have been added.
+      void queryClient.invalidateQueries()
+    },
+  })
+  const start = () => {
+    abort.current = new AbortController()
+    run.mutate(abort.current.signal)
+  }
   const result = run.data
 
   if (result) {
@@ -100,7 +127,7 @@ function ImportSteps({ backup }: { backup: BackupFile }) {
   }
 
   const content = describe({
-    labels: backup.labels.length,
+    labels: backup.labelCount,
     folders: backup.folders.length,
     sizes: backup.sizes.length,
     settings: Object.keys(backup.settings).length,
@@ -114,10 +141,33 @@ function ImportSteps({ backup }: { backup: BackupFile }) {
         </DialogTitle>
         <DialogDescription>{m.home_import_body({ date })}</DialogDescription>
         {content.length > 0 && <p className="text-sm font-medium">{content.join(', ')}</p>}
+        {run.isPending && progress && (
+          <div className="flex flex-col gap-2 pt-2">
+            <Progress
+              aria-label={m.home_import_action()}
+              value={progress.done}
+              max={Math.max(progress.total, 1)}
+            />
+            <p className="text-[13px] text-muted-foreground tabular-nums">
+              {m.backup_progress({ done: progress.done, total: progress.total })}
+            </p>
+          </div>
+        )}
+        {run.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            {m.backup_import_interrupted()}
+          </p>
+        )}
       </div>
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>{m.shell_cancel()}</DialogClose>
-        <Button disabled={run.isPending || isOffline} onClick={() => run.mutate(backup)}>
+        {run.isPending ? (
+          <Button variant="outline" onClick={() => abort.current?.abort()}>
+            {m.shell_cancel()}
+          </Button>
+        ) : (
+          <DialogClose render={<Button variant="outline" />}>{m.shell_cancel()}</DialogClose>
+        )}
+        <Button disabled={run.isPending || isOffline} onClick={start}>
           {m.home_import_action()}
         </Button>
       </DialogFooter>
