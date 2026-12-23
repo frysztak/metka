@@ -3,6 +3,7 @@ import { ClientOnly, createRootRoute, HeadContent, Outlet, Scripts } from '@tans
 import { type ReactNode, useEffect } from 'react'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { PrintRuntime } from '@/features/print/print-runtime'
 import { registerServiceWorker } from '@/lib/pwa'
 import { themeScript } from '@/lib/theme'
 import { queryClient } from '@/lib/trpc'
@@ -63,6 +64,9 @@ function Root() {
           <Outlet />
         </ClientOnly>
       </TooltipProvider>
+      <ClientOnly>
+        <PrintRuntime />
+      </ClientOnly>
       <Toaster />
     </QueryClientProvider>
   )
