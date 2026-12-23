@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { createRunOnce } from '@/components/layout/run-once'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,12 +19,14 @@ interface ConfirmDialogProps {
   body: string
   confirmLabel: string
   isPending: boolean
-  onConfirm: () => void
+  /** Settles when it is done. Not called again by a double click. */
+  onConfirm: () => Promise<unknown>
 }
 
 /** Before something is deleted. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
   const { open, onOpenChange, title, body, confirmLabel, isPending, onConfirm } = props
+  const [confirmOnce] = useState(createRunOnce)
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="sm:max-w-md!">
@@ -32,7 +36,11 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         </AlertDialogHeader>
         <AlertDialogFooter className="pointer-coarse:*:min-h-11">
           <AlertDialogCancel>{m.shell_cancel()}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={isPending} onClick={onConfirm}>
+          <AlertDialogAction
+            variant="destructive"
+            disabled={isPending}
+            onClick={() => void confirmOnce(onConfirm)}
+          >
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

@@ -82,7 +82,7 @@ export function NewFolderDialog({ open, onOpenChange, onCreated }: NewFolderDial
       submitLabel={m.home_create()}
       isPending={create.isPending}
       validate={(name) => checkName(name) ?? getConflict(create, name)}
-      onSubmit={(name) => create.mutate({ name })}
+      onSubmit={(name) => create.mutateAsync({ name })}
     />
   )
 }
@@ -167,7 +167,7 @@ export function FolderMenu({ folder, className, onDeleted }: FolderMenuProps) {
         initialName={folder.name}
         isPending={rename.isPending}
         validate={(name) => checkName(name, folder.id) ?? getConflict(rename, name)}
-        onSubmit={(name) => rename.mutate({ id: folder.id, name })}
+        onSubmit={(name) => rename.mutateAsync({ id: folder.id, name })}
       />
       <ConfirmDialog
         open={dialog === 'delete'}
@@ -176,7 +176,7 @@ export function FolderMenu({ folder, className, onDeleted }: FolderMenuProps) {
         body={m.home_delete_folder_body()}
         confirmLabel={m.home_delete_folder()}
         isPending={remove.isPending}
-        onConfirm={() => remove.mutate({ id: folder.id })}
+        onConfirm={() => remove.mutateAsync({ id: folder.id })}
       />
     </>
   )

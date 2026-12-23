@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { PrinterIcon } from 'lucide-react'
 import { type FormEvent, useId, useState } from 'react'
 import { DialogCloseButton } from '@/components/layout/close-button'
+import { createRunOnce } from '@/components/layout/run-once'
 import { showMutationError, useIsOffline } from '@/components/layout/server-connection'
 import { SegmentedControl } from '@/components/segmented-control'
 import { Button } from '@/components/ui/button'
@@ -362,6 +363,8 @@ function getErrorMessage(error: LengthError | undefined, limits: { min: string; 
   return error === 'number' ? m.size_error_number(limits) : m.size_error_range(limits)
 }
 
+const saveOnce = createRunOnce()
+
 /** Adds a size to the ones on Home, unless it is there already. */
 function useSaveSize() {
   const sizes = useQuery(trpc.sizes.list.queryOptions())
@@ -376,6 +379,7 @@ function useSaveSize() {
       ...labelSizePresets.filter((preset) => preset.featured).map(createLabelDefinition),
       ...(sizes.data?.map((size) => size.label) ?? []),
     ]
-    if (!known.some((other) => isSameSize(other, label))) create.mutate({ label })
+    if (known.some((other) => isSameSize(other, label))) return
+    void saveOnce(() => create.mutateAsync({ label }))
   }
 }

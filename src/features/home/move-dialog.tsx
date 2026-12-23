@@ -3,6 +3,7 @@ import { CheckIcon, FolderIcon, FolderMinusIcon, PlusIcon } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { toast } from 'sonner'
 import { DialogCloseButton } from '@/components/layout/close-button'
+import { createRunOnce } from '@/components/layout/run-once'
 import { showMutationError } from '@/components/layout/server-connection'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { trpc } from '@/lib/trpc'
@@ -19,6 +20,7 @@ interface MoveDialogProps {
 /** "Move to folder": a list instead of a submenu, which would not fit on phones. */
 export function MoveDialog({ open, onOpenChange, label }: MoveDialogProps) {
   const [isNaming, setIsNaming] = useState(false)
+  const [moveOnce] = useState(createRunOnce)
   const folders = useQuery(trpc.folders.list.queryOptions())
   const move = useMutation(
     trpc.labels.move.mutationOptions({
@@ -30,18 +32,14 @@ export function MoveDialog({ open, onOpenChange, label }: MoveDialogProps) {
     }),
   )
   const moveTo = (folder: Folder | null) => {
-    if (move.isPending) return
     if (label.folderId === (folder?.id ?? null)) {
       onOpenChange(false)
       return
     }
-    move.mutate(
-      { id: label.id, folderId: folder?.id ?? null },
-      {
-        onSuccess: () =>
-          toast.success(folder ? m.home_moved({ folder: folder.name }) : m.home_moved_out()),
-      },
-    )
+    void moveOnce(async () => {
+      await move.mutateAsync({ id: label.id, folderId: folder?.id ?? null })
+      toast.success(folder ? m.home_moved({ folder: folder.name }) : m.home_moved_out())
+    })
   }
 
   return (

@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { LIMITS } from '@/lib/label'
 import { m } from '@/paraglide/messages'
 import { DialogCloseButton } from './close-button'
+import { createRunOnce } from './run-once'
 
 interface NameDialogProps {
   open: boolean
@@ -24,8 +25,11 @@ interface NameDialogProps {
   isPending: boolean
   /** Reason why the name cannot be used, if there is one. */
   validate?: (name: string) => string | undefined
-  /** Gets the trimmed name. Close the dialog when it has been saved. */
-  onSubmit: (name: string) => void
+  /**
+   * Gets the trimmed name and settles when it is done. Close the dialog when it has been saved. Not
+   * called again by a double click.
+   */
+  onSubmit: (name: string) => Promise<unknown>
 }
 
 /** Asks for the name of a label or a folder. */
@@ -47,12 +51,13 @@ export function NameDialog({ open, onOpenChange, title, ...form }: NameDialogPro
 function NameForm(props: Omit<NameDialogProps, 'open' | 'onOpenChange' | 'title'>) {
   const { fieldLabel, submitLabel, initialName = '', isPending, validate, onSubmit } = props
   const [name, setName] = useState(initialName)
+  const [submitOnce] = useState(createRunOnce)
   const trimmed = name.trim()
   const error = trimmed === initialName ? undefined : validate?.(trimmed)
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (trimmed && !error && !isPending) onSubmit(trimmed)
+    if (trimmed && !error && !isPending) void submitOnce(() => onSubmit(trimmed))
   }
 
   return (

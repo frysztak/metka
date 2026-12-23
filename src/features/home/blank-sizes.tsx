@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { PlusIcon, XIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { toast } from 'sonner'
+import { createRunOnce } from '@/components/layout/run-once'
 import { showMutationError, useIsOffline } from '@/components/layout/server-connection'
 import { useAppActions } from '@/features/command/app-actions-context'
 import { LabelOutline } from '@/features/label-size/label-outline'
@@ -100,6 +101,8 @@ const refreshSizes = () => queryClient.invalidateQueries(trpc.sizes.pathFilter()
 
 function RemoveSize({ size, label }: { size: SavedSize; label: string }) {
   const isOffline = useIsOffline()
+  const [removeOnce] = useState(createRunOnce)
+  const [restoreOnce] = useState(createRunOnce)
   const restore = useMutation(
     trpc.sizes.create.mutationOptions({ onSuccess: refreshSizes, onError: showMutationError }),
   )
@@ -110,7 +113,8 @@ function RemoveSize({ size, label }: { size: SavedSize; label: string }) {
         toast(m.home_size_removed({ size: label }), {
           action: {
             label: m.shell_undo(),
-            onClick: () => restore.mutate({ name: size.name, label: size.label }),
+            onClick: () =>
+              void restoreOnce(() => restore.mutateAsync({ name: size.name, label: size.label })),
           },
         })
       },
@@ -123,7 +127,7 @@ function RemoveSize({ size, label }: { size: SavedSize; label: string }) {
       type="button"
       aria-label={m.home_remove_size({ size: label })}
       disabled={remove.isPending}
-      onClick={() => remove.mutate({ id: size.id })}
+      onClick={() => void removeOnce(() => remove.mutateAsync({ id: size.id }))}
       className="absolute top-1.5 right-1.5 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:size-11 flex size-7 items-center justify-center rounded-sm text-muted-foreground opacity-0 outline-none group-hover/tile:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:opacity-100"
     >
       <XIcon className="size-3.5" />

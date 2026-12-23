@@ -1,6 +1,7 @@
 import { useIsMutating, useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { toast } from 'sonner'
+import { createRunOnce } from '@/components/layout/run-once'
 import { showMutationError, useIsOffline } from '@/components/layout/server-connection'
 import { usePrinterRoll } from '@/features/label-size/printer-roll'
 import { createDocument, type LabelDefinition, type LabelDocument } from '@/lib/label'
@@ -13,6 +14,9 @@ export function refreshLabels() {
   void queryClient.invalidateQueries(trpc.labels.list.pathFilter())
   void queryClient.invalidateQueries(trpc.folders.pathFilter())
 }
+
+/** One for all controls that create labels, because several of them are on the same page. */
+const createOnce = createRunOnce()
 
 /**
  * Creates labels and opens them in the editor. New labels go to the folder that is open. `isDisabled`
@@ -31,20 +35,19 @@ export function useCreateLabel() {
 
   const mutation = useMutation(
     trpc.labels.create.mutationOptions({
-      onSuccess: (label) => {
+      // Pending until the editor has opened.
+      onSuccess: async (label) => {
         refreshLabels()
-        void navigate({ to: '/labels/$labelId', params: { labelId: label.id } })
+        await navigate({ to: '/labels/$labelId', params: { labelId: label.id } })
       },
       onError: showMutationError,
     }),
   )
   const create = (name: string, document: LabelDocument, notice?: string) => {
-    if (isCreating) return
-    mutation.mutateAsync({ name, document, folderId }).then(
-      () => notice && toast.info(notice),
-      // `onError` has told the user.
-      () => undefined,
-    )
+    void createOnce(async () => {
+      await mutation.mutateAsync({ name, document, folderId })
+      if (notice) toast.info(notice)
+    })
   }
 
   return {

@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import { createRunOnce } from '@/components/layout/run-once'
 import { showMutationError, useIsOffline } from '@/components/layout/server-connection'
 import { Button } from '@/components/ui/button'
 import {
@@ -65,6 +66,7 @@ interface ImportStepsProps {
 
 function ImportSteps({ backup, onRunningChange }: ImportStepsProps) {
   const isOffline = useIsOffline()
+  const [importOnce] = useState(createRunOnce)
   const abort = useRef<AbortController>(null)
   const [progress, setProgress] = useState<BackupProgress | null>(null)
   const run = useMutation({
@@ -80,10 +82,11 @@ function ImportSteps({ backup, onRunningChange }: ImportStepsProps) {
       void queryClient.invalidateQueries()
     },
   })
-  const start = () => {
-    abort.current = new AbortController()
-    run.mutate(abort.current.signal)
-  }
+  const start = () =>
+    importOnce(() => {
+      abort.current = new AbortController()
+      return run.mutateAsync(abort.current.signal)
+    })
   const result = run.data
 
   if (result) {

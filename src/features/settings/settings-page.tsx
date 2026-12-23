@@ -3,6 +3,7 @@ import { DownloadIcon, UploadIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/page-header'
+import { createRunOnce } from '@/components/layout/run-once'
 import {
   showMutationError,
   useIsOffline,
@@ -241,6 +242,7 @@ function DataSection({ isOffline }: { isOffline: boolean }) {
   const { pickFile } = useAppActions()
   const folders = useQuery(trpc.folders.list.queryOptions())
   const [progress, setProgress] = useState<BackupProgress | null>(null)
+  const [exportOnce] = useState(createRunOnce)
   const backup = useMutation({
     mutationFn: () => exportBackup(trpcClient.backup, { onProgress: setProgress }),
     onSuccess: ({ file, exportedAt, unreadableLabels }) => {
@@ -265,7 +267,7 @@ function DataSection({ isOffline }: { isOffline: boolean }) {
         ...(count === undefined ? [] : [m.home_label_count({ count })]),
         m.settings_backup_format(),
       ].join(' · ')
-  const exportAll = () => backup.mutate()
+  const exportAll = () => exportOnce(() => backup.mutateAsync())
   const isExportDisabled = isOffline || backup.isPending
 
   return (

@@ -13,6 +13,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { toast } from 'sonner'
 import { NameDialog } from '@/components/layout/name-dialog'
 import { focusPageTitle } from '@/components/layout/page-header'
+import { createRunOnce } from '@/components/layout/run-once'
 import { showMutationError, useIsOffline } from '@/components/layout/server-connection'
 import { Button } from '@/components/ui/button'
 import {
@@ -64,6 +65,8 @@ export function LabelCard({ label }: { label: LabelSummary }) {
       <Link
         to="/labels/$labelId"
         params={{ labelId: label.id }}
+        // The second click of a double click on "Duplicate", whose menu has closed in between.
+        onClick={(event) => event.detail > 1 && event.preventDefault()}
         className="flex flex-col gap-2 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:gap-2.5"
       >
         <LabelThumbnail label={label} />
@@ -82,6 +85,7 @@ export function LabelCard({ label }: { label: LabelSummary }) {
 
 function LabelMenu({ label }: { label: LabelSummary }) {
   const [dialog, setDialog] = useState<'rename' | 'move' | 'export' | 'delete' | null>(null)
+  const [duplicateOnce] = useState(createRunOnce)
   const isOffline = useIsOffline()
   const close = () => setDialog(null)
   const rename = useMutation(
@@ -140,7 +144,7 @@ function LabelMenu({ label }: { label: LabelSummary }) {
             icon={CopyIcon}
             label={m.home_duplicate()}
             disabled={isOffline || duplicate.isPending}
-            onClick={() => duplicate.mutate({ id: label.id })}
+            onClick={() => void duplicateOnce(() => duplicate.mutateAsync({ id: label.id }))}
           />
           <Action
             icon={FolderIcon}
@@ -168,7 +172,7 @@ function LabelMenu({ label }: { label: LabelSummary }) {
         submitLabel={m.home_save()}
         initialName={label.name}
         isPending={rename.isPending}
-        onSubmit={(name) => rename.mutate({ id: label.id, name })}
+        onSubmit={(name) => rename.mutateAsync({ id: label.id, name })}
       />
       <MoveDialog
         open={dialog === 'move'}
@@ -183,7 +187,7 @@ function LabelMenu({ label }: { label: LabelSummary }) {
         body={m.home_delete_body()}
         confirmLabel={m.home_delete()}
         isPending={remove.isPending}
-        onConfirm={() => remove.mutate({ id: label.id })}
+        onConfirm={() => remove.mutateAsync({ id: label.id })}
       />
     </>
   )
