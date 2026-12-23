@@ -98,7 +98,7 @@ export class DriverRegistry {
     if (name) return { filters: [{ name }], optionalServices }
     if (acceptAll) return { acceptAllDevices: true, optionalServices }
     const prefixes = new Set(
-      drivers.flatMap((driver) => driver.match.names.map((name) => name.prefix)),
+      drivers.flatMap((driver) => driver.match.names.map(({ prefix }) => prefix)),
     )
     return { filters: [...prefixes].map((namePrefix) => ({ namePrefix })), optionalServices }
   }
