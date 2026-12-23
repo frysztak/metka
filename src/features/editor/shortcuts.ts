@@ -178,18 +178,22 @@ export function matchShortcut(event: KeyInput, isApple = isApplePlatform()): Sho
 export const isGlobalShortcut = (id: ShortcutId) => id === 'print' || id === 'search'
 
 export type FocusKind =
-  /** A text field, or something with its own keyboard control such as a menu or a slider. */
+  /** A text field, or a dialog or menu: the keyboard is theirs. */
   | 'typing'
+  /** Arrows, letters and Enter belong to it, e.g. a slider or select. */
+  | 'widget'
   /** Enter and Space belong to it, everything else is free. */
   | 'button'
   | 'free'
 
-const OWN_KEYBOARD =
-  'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"],' +
-  '[role="menu"], [role="listbox"], [role="combobox"], [role="radio"], [role="slider"], [role="tab"]'
+const TYPING =
+  'input:not([type="range"], [type="radio"], [type="checkbox"]), textarea, select, ' +
+  '[contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+const WIDGET = 'input, [role="combobox"], [role="radio"], [role="slider"], [role="tab"]'
 
 export function getFocusKind(target: EventTarget | null): FocusKind {
   if (!(target instanceof Element)) return 'free'
-  if (target.closest(OWN_KEYBOARD)) return 'typing'
+  if (target.closest(TYPING)) return 'typing'
+  if (target.closest(WIDGET)) return 'widget'
   return target.closest('button, a, [role="switch"]') ? 'button' : 'free'
 }

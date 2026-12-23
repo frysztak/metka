@@ -69,7 +69,7 @@ export function SizeField() {
     sizes: readonly { id: string; name: string | null; label: LabelDefinition }[],
   ) =>
     sizes.map((size) => (
-      <DropdownMenuRadioItem key={size.id} value={size.id} className="max-lg:min-h-11">
+      <DropdownMenuRadioItem key={size.id} value={size.id} closeOnClick className="max-lg:min-h-11">
         {size.name ?? getSizeName(size.label, units)}
         {size.name && (
           <span className="text-muted-foreground">{getSizeName(size.label, units)}</span>

@@ -29,7 +29,7 @@ export type SaveState = AutosaveState<LabelDocument>
 const isUnreachable = (error: unknown) =>
   !(error instanceof TRPCClientError) || error.data === undefined || error.data === null
 
-const isDeleted = (error: unknown) =>
+export const isNotFound = (error: unknown) =>
   error instanceof TRPCClientError &&
   typeof error.data === 'object' &&
   error.data !== null &&
@@ -136,7 +136,7 @@ interface SaveBannerProps {
 }
 
 export function SaveBanner({ state, isReachable, name, onRetry }: SaveBannerProps) {
-  if (state.status === 'error' && isDeleted(state.error)) return <DeletedBanner name={name} />
+  if (state.status === 'error' && isNotFound(state.error)) return <DeletedBanner name={name} />
   if (!isReachable) return <Banner>{m.editor_server_unreachable()}</Banner>
   if (state.status !== 'error' || isUnreachable(state.error)) return null
   return (

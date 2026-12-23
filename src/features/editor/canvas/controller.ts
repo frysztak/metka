@@ -62,6 +62,8 @@ export class CanvasController {
   #last: Point = { x: 0, y: 0 }
   #modifiers: Modifiers = { shift: false, free: false }
   #isSpaceDown = false
+  /** The focus was last moved with the keyboard. */
+  #isTabbing = false
   #kind: 'mouse' | 'touch' = 'mouse'
   #lastTap: { id: string; at: number } | null = null
   readonly #store: EditorStore
@@ -82,6 +84,7 @@ export class CanvasController {
     // Not passive: the browser would zoom the page.
     root.addEventListener('wheel', this.#onWheel, { signal, passive: false })
     window.addEventListener('keydown', this.#onKey, { signal })
+    window.addEventListener('pointerdown', () => this.#setTabbing(false), { signal, capture: true })
     window.addEventListener('keyup', this.#onKey, { signal })
     window.addEventListener('blur', this.#onBlur, { signal })
   }
@@ -327,7 +330,8 @@ export class CanvasController {
   }
 
   readonly #onKey = (event: KeyboardEvent): void => {
-    if (event.code === 'Space' && getFocusKind(event.target) === 'free') {
+    if (event.key === 'Tab') this.#setTabbing(true)
+    if (event.code === 'Space' && this.#canPan(event.target)) {
       event.preventDefault()
       this.#isSpaceDown = event.type === 'keydown'
       this.#updateCursor()
@@ -336,6 +340,19 @@ export class CanvasController {
     // Shift and Ctrl take effect without moving the pointer.
     this.#readModifiers(event)
     this.#drag(this.#last)
+  }
+
+  /** Space belongs to a button reached with the keyboard, but not to one that was just clicked. */
+  #canPan(target: EventTarget | null): boolean {
+    const focus = getFocusKind(target)
+    if (focus !== 'button') return focus === 'free'
+    return !this.#isTabbing && this.#root.matches(':hover')
+  }
+
+  /** `:focus-visible` also applies after a click, once any key has been pressed. */
+  #setTabbing(isTabbing: boolean): void {
+    this.#isTabbing = isTabbing
+    this.#root.toggleAttribute('data-keyboard', isTabbing)
   }
 
   readonly #onBlur = (): void => {

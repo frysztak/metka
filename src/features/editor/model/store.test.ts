@@ -162,4 +162,17 @@ describe('editor store', () => {
     expect(store.document).toEqual(start)
     expect(saved).toHaveLength(1)
   })
+
+  test('fitting to the screen lasts until the user zooms', () => {
+    const { store } = open()
+    const initial = store.getState().view.scale
+    store.zoomToFit()
+    expect(store.getState().view.scale).toBeGreaterThanOrEqual(initial)
+    store.setCanvasSize({ width: 300, height: 200 }, { top: 0, right: 0, bottom: 0, left: 0 })
+    const { width } = store.document.label
+    expect(store.getState().view.scale * width).toBeLessThanOrEqual(300)
+    store.zoomTo(20)
+    store.setCanvasSize({ width: 800, height: 600 }, { top: 0, right: 0, bottom: 0, left: 0 })
+    expect(store.getState().view.scale).toBe(20)
+  })
 })

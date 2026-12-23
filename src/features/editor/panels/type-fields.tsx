@@ -378,15 +378,17 @@ function ShapeFields({ element }: { element: ShapeElement }) {
   const ids = { stroke: useId(), radius: useId() }
   return (
     <>
-      <Segments
-        aria-label={m.element_shape()}
-        value={element.shape}
-        options={[
-          { value: 'rect', label: m.label_shape_rect() },
-          { value: 'ellipse', label: m.editor_ellipse() },
-        ]}
-        onChange={(shape) => patch({ shape })}
-      />
+      <Group label={m.element_shape()}>
+        <Segments
+          aria-label={m.element_shape()}
+          value={element.shape}
+          options={[
+            { value: 'rect', label: m.label_shape_rect() },
+            { value: 'ellipse', label: m.editor_ellipse() },
+          ]}
+          onChange={(shape) => patch({ shape })}
+        />
+      </Group>
       <Group label={m.editor_fill()}>
         <Segments
           aria-label={m.editor_fill()}

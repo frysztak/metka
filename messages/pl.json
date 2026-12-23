@@ -369,5 +369,6 @@
   "shortcuts_search": "Szukaj etykiet",
   "shortcuts_arrows": "Strzałki",
   "shortcuts_space": "Spacja",
-  "shortcuts_drag": "przeciągnij"
+  "shortcuts_drag": "przeciągnij",
+  "editor_barcode_short": "Kreskowy"
 }

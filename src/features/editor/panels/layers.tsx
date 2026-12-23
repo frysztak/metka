@@ -278,7 +278,7 @@ function LayerRow(props: LayerRowProps) {
         'group/layer flex items-center select-none [-webkit-touch-callout:none]',
         isLarge
           ? 'gap-2.5 rounded-xl pr-1 pl-2 text-[15px]'
-          : 'gap-2 rounded-sm pr-1 pl-1.5 text-[13px]',
+          : cn('gap-2 rounded-sm pr-1 text-[13px]', isSelected ? 'pl-1.5' : 'pl-2.5'),
         isSelected ? 'bg-accent font-medium' : 'text-subtle-foreground',
         !isLarge && !isSelected && 'hover:bg-accent/60',
         element.hidden && 'text-muted-foreground',
@@ -296,7 +296,8 @@ function LayerRow(props: LayerRowProps) {
         className={cn(
           'flex shrink-0 cursor-grab touch-none items-center text-muted-foreground/80',
           isLarge && '-my-2 h-11',
-          !isLarge && !isSelected && 'opacity-0 group-hover/layer:opacity-100',
+          // On desktop the whole row can be dragged, this is only a hint.
+          !isLarge && !isSelected && 'hidden',
         )}
       >
         <GripVerticalIcon className={isLarge ? 'size-5' : 'size-3.5'} strokeWidth={1.75} />

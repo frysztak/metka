@@ -32,7 +32,13 @@ import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { IssuesButton, MobileSelectionToolbar } from '../canvas/toolbars'
 import { removeSelected } from '../commands'
-import { useDocument, useEditor, useEditorContext, useSelectedElements } from '../context'
+import {
+  useDocument,
+  useEditor,
+  useEditorContext,
+  useMediaQuery,
+  useSelectedElements,
+} from '../context'
 import { elementIcons } from '../element-types'
 import { Field, SwitchField } from '../fields'
 import type { HeaderProps } from '../header'
@@ -53,6 +59,8 @@ import { getSaveStatusText } from '../saving'
 
 /** Room for the toolbar above and the buttons below the label. */
 export const mobileInsets = { top: 84, right: 20, bottom: 88, left: 20 }
+/** For phones held sideways, where the buttons are next to the label. */
+export const shortInsets = { top: 76, right: 72, bottom: 20, left: 72 }
 
 type Sheet = 'label' | 'layers' | 'more'
 
@@ -71,24 +79,26 @@ export function MobileLayout(props: MobileLayoutProps) {
     <div className="flex h-dvh flex-col overflow-hidden overscroll-none pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
       <MobileHeader {...props} onOpenLabel={() => setSheet('label')} />
       {props.banner}
-      <main
-        aria-label={m.editor_canvas()}
-        className="relative min-h-45 flex-1 bg-zinc-50 dark:bg-zinc-900"
-      >
-        {props.canvas}
-        <MobileSelectionToolbar />
-        <IssuesButton className="top-4 right-3 max-[430px]:top-17" />
-        <Button
-          variant="outline"
-          className="absolute bottom-8 left-4 z-10 h-10 rounded-lg bg-background px-3 text-[13px] shadow-none dark:bg-background"
-          onClick={() => setSheet('layers')}
+      <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
+        <main
+          aria-label={m.editor_canvas()}
+          className="relative min-h-45 min-w-0 flex-1 bg-zinc-50 [@media(max-height:500px)]:min-h-0 dark:bg-zinc-900"
         >
-          <LayersIcon className="size-4.5" strokeWidth={1.75} />
-          {m.editor_layers()}
-        </Button>
-        <ZoomButton />
-      </main>
-      <PropertySheet isExpanded={props.isExpanded} onExpandedChange={props.onExpandedChange} />
+          {props.canvas}
+          <MobileSelectionToolbar />
+          <IssuesButton className="top-4 right-3 max-[430px]:top-17" />
+          <Button
+            variant="outline"
+            className="absolute bottom-8 left-4 [@media(max-height:500px)]:bottom-3 z-10 h-10 rounded-lg bg-background px-3 text-[13px] shadow-none dark:bg-background"
+            onClick={() => setSheet('layers')}
+          >
+            <LayersIcon className="size-4.5" strokeWidth={1.75} />
+            {m.editor_layers()}
+          </Button>
+          <ZoomButton />
+        </main>
+        <PropertySheet isExpanded={props.isExpanded} onExpandedChange={props.onExpandedChange} />
+      </div>
       <AddBar onMore={() => setSheet('more')} />
 
       <BottomSheet
@@ -128,7 +138,7 @@ function MobileHeader({
       <Link
         to="/"
         aria-label={m.editor_back()}
-        className={buttonVariants({ variant: 'ghost', className: headerButton })}
+        className={cn(buttonVariants({ variant: 'ghost' }), headerButton)}
       >
         <ChevronLeftIcon strokeWidth={1.75} />
       </Link>
@@ -185,14 +195,16 @@ function ZoomButton() {
   const { store } = useEditorContext()
   const percent = useEditor((state) => toPercent(state.view.scale))
   const isUntouched = useEditor((state) => state.autoFit)
+  // There is no room for the hint when the phone is held sideways.
+  const isShort = useMediaQuery('(max-height: 500px)')
   return (
     <Button
       variant="outline"
       aria-label={m.editor_zoom_fit_from({ percent })}
-      className="absolute right-4 bottom-8 z-10 h-10 rounded-lg bg-background px-3 text-[13px] font-normal tabular-nums shadow-none dark:bg-background"
+      className="absolute right-4 bottom-8 [@media(max-height:500px)]:bottom-3 z-10 h-10 rounded-lg bg-background px-3 text-[13px] font-normal tabular-nums shadow-none dark:bg-background"
       onClick={() => store.zoomToFit()}
     >
-      {isUntouched ? m.editor_pinch_to_zoom({ percent }) : `${percent}%`}
+      {isUntouched && !isShort ? m.editor_pinch_to_zoom({ percent }) : `${percent}%`}
     </Button>
   )
 }
@@ -222,7 +234,7 @@ function PropertySheet(props: Pick<MobileLayoutProps, 'isExpanded' | 'onExpanded
   return (
     <section
       aria-label={m.editor_properties()}
-      className="relative z-10 -mt-4 flex shrink-0 flex-col rounded-t-3xl border-t bg-background shadow-[0_-6px_20px_-10px_rgb(0_0_0/0.15)]"
+      className="relative z-10 -mt-4 flex shrink-0 flex-col rounded-t-3xl border-t bg-background shadow-[0_-6px_20px_-10px_rgb(0_0_0/0.15)] [@media(max-height:500px)]:mt-0 [@media(max-height:500px)]:w-80 [@media(max-height:500px)]:rounded-none [@media(max-height:500px)]:border-t-0 [@media(max-height:500px)]:border-l [@media(max-height:500px)]:shadow-none"
     >
       <div
         className="flex shrink-0 touch-none flex-col px-4 pt-2"
@@ -263,6 +275,7 @@ function PropertySheet(props: Pick<MobileLayoutProps, 'isExpanded' | 'onExpanded
         className={cn(
           'flex flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pt-0.5 pb-4',
           isExpanded ? 'h-[46dvh] gap-5' : 'max-h-[34dvh]',
+          '[@media(max-height:500px)]:h-auto [@media(max-height:500px)]:max-h-none [@media(max-height:500px)]:flex-1',
         )}
       >
         {isExpanded ? <PropertyFields /> : <CompactFields />}
@@ -309,7 +322,7 @@ function AddBar({ onMore }: { onMore: () => void }) {
         <BarButton
           key={name}
           icon={elementIcons[name]}
-          label={getElementTypeName(name)}
+          label={name === 'barcode' ? m.editor_barcode_short() : getElementTypeName(name)}
           isActive={type === name}
           onClick={() => addElement(name)}
         />
@@ -336,7 +349,7 @@ function BarButton(props: {
       type="button"
       onClick={props.onClick}
       className={cn(
-        'flex h-15 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+        'flex h-15 min-w-0 flex-1 flex-col [@media(max-height:500px)]:h-11 [@media(max-height:500px)]:gap-0.5 items-center justify-center gap-1 rounded-xl text-[11px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
         props.isActive ? 'bg-muted font-semibold' : 'text-muted-foreground active:bg-muted',
       )}
     >

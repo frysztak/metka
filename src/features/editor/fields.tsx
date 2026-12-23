@@ -301,7 +301,7 @@ export function Segments<Value extends string>(props: SegmentsProps<Value>) {
       onValueChange={(value) => {
         if (value !== null) onChange(value)
       }}
-      className="grid flex-1 auto-cols-fr grid-flow-col rounded-md bg-muted p-[3px] data-disabled:opacity-50"
+      className="grid w-full min-w-0 auto-cols-fr grid-flow-col rounded-md bg-muted p-[3px] data-disabled:opacity-50"
     >
       {options.map(({ value, label, icon: Icon }) => (
         <Radio.Root

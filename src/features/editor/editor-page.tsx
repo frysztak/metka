@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { TRPCClientError } from '@trpc/client'
 import { useEffect, useState } from 'react'
 import { PageMessage } from '@/components/layout/page-message'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -10,6 +9,7 @@ import { prepareLabel } from '@/lib/label/render'
 import { labelQueryOptions } from '@/lib/labels'
 import { m } from '@/paraglide/messages'
 import { LabelEditor } from './label-editor'
+import { isNotFound } from './saving'
 
 interface OpenLabel {
   id: string
@@ -53,12 +53,7 @@ export function EditorPage({ id }: { id: string }) {
 }
 
 function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const isMissing =
-    error instanceof TRPCClientError &&
-    typeof error.data === 'object' &&
-    error.data !== null &&
-    'code' in error.data &&
-    error.data.code === 'NOT_FOUND'
+  const isMissing = isNotFound(error)
   return (
     <main className="flex h-dvh items-center justify-center p-4">
       <PageMessage

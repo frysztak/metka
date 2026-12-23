@@ -369,5 +369,6 @@
   "shortcuts_search": "Search labels",
   "shortcuts_arrows": "Arrows",
   "shortcuts_space": "Space",
-  "shortcuts_drag": "drag"
+  "shortcuts_drag": "drag",
+  "editor_barcode_short": "Barcode"
 }

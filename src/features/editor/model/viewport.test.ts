@@ -53,10 +53,10 @@ describe('viewport', () => {
       for (let scale = 0.5; scale <= MAX_SCALE; scale *= 1.3) {
         const { tick, labelEvery } = getRulerScale(scale, units)
         expect(tick * scale).toBeGreaterThanOrEqual(4)
-        expect(tick * labelEvery * scale).toBeGreaterThanOrEqual(40)
+        expect(tick * labelEvery * scale).toBeGreaterThanOrEqual(60)
         expect(getGridStep(scale) * scale).toBeGreaterThanOrEqual(14)
       }
     }
-    expect(getRulerScale(10, 'mm')).toEqual({ tick: 1, labelEvery: 5, unitsPerTick: 1 })
+    expect(getRulerScale(10, 'mm')).toEqual({ tick: 1, labelEvery: 10, unitsPerTick: 1 })
   })
 })

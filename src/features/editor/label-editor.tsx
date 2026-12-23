@@ -23,7 +23,13 @@ import {
   replaceImage,
   toggleLocked,
 } from './commands'
-import { EditorContext, type EditorContextValue, useDocumentTitle, useMediaQuery } from './context'
+import {
+  EditorContext,
+  type EditorContextValue,
+  useDocument,
+  useDocumentTitle,
+  useMediaQuery,
+} from './context'
 import { IconDialog } from './dialogs/icon-dialog'
 import { SearchDialog } from './dialogs/search-dialog'
 import { ShortcutsDialog } from './dialogs/shortcuts-dialog'
@@ -31,8 +37,8 @@ import { TemplatesDialog } from './dialogs/templates-dialog'
 import type { EditorDialog } from './dialogs/types'
 import { duplicateSelected } from './element-menu'
 import { DesktopLayout, desktopInsets } from './layouts/desktop-layout'
-import { MobileLayout, mobileInsets } from './layouts/mobile-layout'
-import { EditorStore, getDocument } from './model/store'
+import { MobileLayout, mobileInsets, shortInsets } from './layouts/mobile-layout'
+import { EditorStore } from './model/store'
 import { ConflictDialog, LeaveGuard, SaveBanner, useServer } from './saving'
 import { type RunShortcut, useEditorKeyboard } from './use-keyboard'
 
@@ -75,6 +81,7 @@ export function LabelEditor({ label, name }: LabelEditorProps) {
   )
   const isReachable = useServer(autosave, saveState)
   const isDesktop = useMediaQuery('(min-width: 1024px)')
+  const isShort = useMediaQuery('(max-height: 500px)')
   const [dialog, setDialog] = useState<EditorDialog | null>(null)
   const [isExpanded, setExpanded] = useState(false)
   const [iconTargets, setIconTargets] = useState<readonly string[]>([])
@@ -83,17 +90,19 @@ export function LabelEditor({ label, name }: LabelEditorProps) {
   const replacedImage = useRef<string | null>(null)
   useDocumentTitle(`${name} · Metka`)
 
-  useEffect(
-    () =>
-      store.subscribe(() => {
-        try {
-          localStorage.setItem(GRID_KEY, String(store.getState().showGrid))
-        } catch {
-          // Storage can be blocked; the choice is then forgotten.
-        }
-      }),
-    [store],
-  )
+  useEffect(() => {
+    let saved = store.getState().showGrid
+    return store.subscribe(() => {
+      const { showGrid } = store.getState()
+      if (showGrid === saved) return
+      saved = showGrid
+      try {
+        localStorage.setItem(GRID_KEY, String(showGrid))
+      } catch {
+        // Storage can be blocked; the choice is then forgotten.
+      }
+    })
+  }, [store])
 
   const context = useMemo((): EditorContextValue => {
     const focusCanvas = () => canvas.current?.focus()
@@ -265,7 +274,7 @@ export function LabelEditor({ label, name }: LabelEditorProps) {
     canvas: (
       <EditorCanvas
         ref={canvas}
-        insets={isDesktop ? desktopInsets : mobileInsets}
+        insets={isDesktop ? desktopInsets : isShort ? shortInsets : mobileInsets}
         showRulers={isDesktop}
         onEdit={onEdit}
       />
@@ -312,10 +321,7 @@ function getIcon(store: EditorStore, id: string | undefined): string | undefined
   return element?.type === 'icon' ? element.icon : undefined
 }
 
-/**
- * Dialogs of other features. They are given the document as it is when they open, not a new one with
- * every keystroke in the editor.
- */
+/** Dialogs of other features. They get the document as it is in memory, saved or not. */
 function DocumentDialogs(props: {
   id: string
   name: string
@@ -326,7 +332,7 @@ function DocumentDialogs(props: {
   const print = forDialog('print')
   const size = forDialog('size')
   const exporting = forDialog('export')
-  const current = getDocument(store.getState())
+  const current = useDocument()
   const label = { id, name, document: current }
   return (
     <>

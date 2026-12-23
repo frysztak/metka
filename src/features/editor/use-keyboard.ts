@@ -29,6 +29,7 @@ export function useEditorKeyboard(
       const id = matchShortcut(event)
       if (!id) return
       if (focus === 'typing' && !isGlobalShortcut(id)) return
+      if (focus === 'widget' && !event.ctrlKey && !event.metaKey) return
       if (focus === 'button' && id === 'edit-text') return
       // Behind a dialog or menu nothing should happen, wherever the focus is.
       if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return

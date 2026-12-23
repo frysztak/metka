@@ -9,6 +9,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandShortcut,
 } from '@/components/ui/command'
 import { getSizeName } from '@/lib/label/names'
 import { matchesSearch } from '@/lib/text'
@@ -57,9 +58,9 @@ export function SearchDialog({ open, onOpenChange, labelId }: SearchDialogProps)
               >
                 <TagIcon />
                 <span className="truncate">{label.name}</span>
-                <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground">
+                <CommandShortcut className="tracking-normal whitespace-nowrap">
                   {getSizeName(label, units)}
-                </span>
+                </CommandShortcut>
               </CommandItem>
             ))}
           </CommandGroup>

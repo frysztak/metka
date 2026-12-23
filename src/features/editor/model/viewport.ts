@@ -130,6 +130,7 @@ const RULER_SCALES: Record<UnitSystem, readonly [unitsPerTick: number, labelEver
     [5, 10],
     [10, 10],
     [50, 2],
+    [50, 4],
   ],
   in: [
     [1 / 16, 4],
@@ -149,7 +150,7 @@ export function getRulerScale(scale: number, units: UnitSystem): RulerScale {
     unitsPerTick,
   }))
   const suitable = candidates.find(
-    ({ tick, labelEvery }) => tick * scale >= 4 && tick * labelEvery * scale >= 40,
+    ({ tick, labelEvery }) => tick * scale >= 4 && tick * labelEvery * scale >= 60,
   )
   return suitable ?? candidates.at(-1) ?? { tick: 10, labelEvery: 10, unitsPerTick: 10 }
 }

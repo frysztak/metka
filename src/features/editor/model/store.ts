@@ -103,6 +103,9 @@ export class EditorStore {
   readonly #options: EditorStoreOptions
   readonly #now: () => number
 
+  /** At first small labels are not blown up to the whole canvas. */
+  #isFillingCanvas = false
+
   constructor(options: EditorStoreOptions) {
     this.#options = options
     this.#now = options.now ?? Date.now
@@ -331,13 +334,11 @@ export class EditorStore {
     else this.#setView(this.#state.view)
   }
 
-  /** As large as possible. */
+  /** As large as possible, also after the canvas changes its size. */
   zoomToFit(): void {
-    const { canvasSize } = this.#state
-    this.#set({
-      view: fitView(getCanvasSize(this.document.label), canvasSize, this.#insets),
-      autoFit: false,
-    })
+    this.#isFillingCanvas = true
+    this.#set({ autoFit: true })
+    this.#refit()
   }
 
   /** Without a point the middle of the canvas stays in place. */
@@ -377,7 +378,8 @@ export class EditorStore {
     if (canvasSize.width === 0) return
     if (!autoFit) return this.#setView(view)
     const label = getCanvasSize(this.document.label)
-    this.#set({ view: fitView(label, canvasSize, this.#insets, getInitialMaxScale(label)) })
+    const maxScale = this.#isFillingCanvas ? undefined : getInitialMaxScale(label)
+    this.#set({ view: fitView(label, canvasSize, this.#insets, maxScale) })
   }
 
   #set(changes: Partial<EditorState>): void {

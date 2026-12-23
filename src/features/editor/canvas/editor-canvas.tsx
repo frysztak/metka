@@ -112,7 +112,7 @@ export function EditorCanvas({ ref, insets, showRulers, onEdit }: EditorCanvasPr
             onDragOver={(event) => event.preventDefault()}
             onDrop={onDrop}
             className={cn(
-              'absolute inset-0 touch-none overflow-hidden outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [-webkit-touch-callout:none]',
+              'absolute inset-0 touch-none overflow-hidden outline-none select-none focus:data-keyboard:ring-2 focus:data-keyboard:ring-ring focus:data-keyboard:ring-inset [-webkit-touch-callout:none]',
               showGrid &&
                 'bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] lg:bg-[radial-gradient(var(--color-border-strong)_1px,transparent_1px)]',
             )}

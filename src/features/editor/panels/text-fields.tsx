@@ -247,7 +247,7 @@ export function CompactTextFields({ elements }: TextProps) {
           variant="outline"
           aria-label={m.font_weight_bold()}
           aria-pressed={isBold}
-          className="size-11 rounded-lg text-[15px] font-bold shadow-none aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          className="size-11 rounded-lg text-[15px] font-bold shadow-none aria-pressed:bg-primary dark:aria-pressed:bg-primary aria-pressed:text-primary-foreground"
           onClick={() => patch({ fontWeight: isBold ? 400 : 700 })}
         >
           B
@@ -280,7 +280,7 @@ export function CompactTextFields({ elements }: TextProps) {
         <Button
           variant="outline"
           aria-pressed={invert}
-          className="h-11 rounded-lg px-3.5 shadow-none aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          className="h-11 rounded-lg px-3.5 shadow-none aria-pressed:bg-primary dark:aria-pressed:bg-primary aria-pressed:text-primary-foreground"
           onClick={() => patch({ invert: !invert })}
         >
           {m.editor_invert_short()}

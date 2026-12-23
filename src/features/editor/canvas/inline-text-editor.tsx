@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { getElement, LIMITS, pointsToMm, type TextElement } from '@/lib/label'
-import { canvasMeasurer, getFontCss, layoutText } from '@/lib/label/render'
+import { canvasMeasurer, getFont, layoutText } from '@/lib/label/render'
 import { m } from '@/paraglide/messages'
 import { patchText } from '../commands'
 import { useDocument, useEditor, useEditorContext } from '../context'
@@ -60,7 +60,9 @@ function TextField({ element }: { element: TextElement }) {
         width: element.width * scale + (element.fit === 'hug' ? 2 : 0),
         height: element.height * scale,
         transform: element.rotation === 0 ? undefined : `rotate(${element.rotation}deg)`,
-        font: getFontCss(element.fontFamily, element.fontWeight, fontSize),
+        fontFamily: `"${getFont(element.fontFamily).family}"`,
+        fontWeight: element.fontWeight,
+        fontSize,
         lineHeight: `${element.lineHeight * fontSize}px`,
         letterSpacing: `${element.letterSpacing}em`,
         fontKerning: element.letterSpacing === 0 ? undefined : 'none',
