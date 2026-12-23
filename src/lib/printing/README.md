@@ -95,25 +95,26 @@ A new kind of connection extends `BaseTransport` (`open`, `close`, `writeChunk`)
 
 "Reference" is [phomemo-tools](https://github.com/vivier/phomemo-tools), "others" are independent projects cited in the code.
 
-|                                                                    | Status                                                                                                        |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| M110–M221 commands, media types, speed 1–5, density 1–15           | Reference, incl. captures of the vendor software                                                              |
-| M220: whole label in a single raster block                         | Reference (issue 13)                                                                                          |
-| 203 dpi (M220)                                                     | Reference and manual                                                                                          |
-| M220 head: 576 dots                                                | Others; measured on the M221. The manual only says 20–75 mm                                                   |
-| M220 roll position                                                 | **Depends on the hardware revision**: older right, newer center (default)                                     |
-| M220 longest label                                                 | UNVERIFIED; one report of nothing beyond 100 mm over USB                                                      |
-| M421 head width                                                    | UNVERIFIED guess (832 dots)                                                                                   |
-| BLE service `ff00`, write `ff02`, notify `ff03`; 128 bytes / 20 ms | Others, reported working on an M220. Not in the reference                                                     |
-| Pauses between M-family commands                                   | Others                                                                                                        |
-| Status frames, "page printed" (`1A 0F 0C`)                         | Others, observed on an M02 Pro. UNVERIFIED on the M220                                                        |
-| Cover open = `1A 05 99`                                            | UNVERIFIED: two sources agree, a third says the opposite                                                      |
-| M02 / T02 commands                                                 | Reference; M02 Pro also verified by others                                                                    |
-| M02S head width                                                    | UNVERIFIED, assumed equal to the M02 Pro                                                                      |
-| D30 image                                                          | Reference and others; density (`ESC 7`) and maximum width UNVERIFIED                                          |
-| USB ids                                                            | `0493:b002` M02, `0493:8760` M110: reference. `0483:5740` M110/M220: `lsusb` dumps, shared with other devices |
-| Status replies over USB                                            | UNVERIFIED                                                                                                    |
-| Generic ESC/POS                                                    | Standard commands; UNVERIFIED on any device                                                                   |
+|                                                                    | Status                                                                                                                                                        |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M110–M221 commands, media types, speed 1–5, density 1–15           | Reference, incl. captures of the vendor software                                                                                                              |
+| M220: whole label in a single raster block                         | Reference (issue 13)                                                                                                                                          |
+| 203 dpi (M220)                                                     | Reference and manual                                                                                                                                          |
+| M220 head: 576 dots                                                | Others; measured on the M221. The manual only says 20–75 mm                                                                                                   |
+| M220 roll position                                                 | **Depends on the hardware revision**: older right, newer center (default)                                                                                     |
+| M220 longest label                                                 | UNVERIFIED; one report of nothing beyond 100 mm over USB                                                                                                      |
+| M421 head width                                                    | UNVERIFIED guess (832 dots)                                                                                                                                   |
+| BLE service `ff00`, write `ff02`, notify `ff03`; 128 bytes / 20 ms | Others, reported working on an M220. Not in the reference                                                                                                     |
+| Pauses between M-family commands                                   | Others                                                                                                                                                        |
+| Status frames, "page printed" (`1A 0F 0C`)                         | Others, observed on an M02 Pro. UNVERIFIED on the M220                                                                                                        |
+| Cover open = `1A 05 99`                                            | UNVERIFIED: two sources agree, a third says the opposite                                                                                                      |
+| M02 / T02 commands                                                 | Reference; M02 Pro also verified by others                                                                                                                    |
+| M02S head width                                                    | UNVERIFIED, assumed equal to the M02 Pro                                                                                                                      |
+| D30 image                                                          | Reference and others; density (`ESC 7`) and maximum width UNVERIFIED                                                                                          |
+| USB ids                                                            | `0493:b002` M02, `0493:8760` M110: reference. `0483:5740` M110/M220: `lsusb` dumps, shared with other devices                                                 |
+| Status replies over USB                                            | UNVERIFIED                                                                                                                                                    |
+| Bluetooth drops inside an image                                    | UNVERIFIED: the image is completed with zeros after reconnecting. No source says what the printers do; if it was dropped, the footer may feed one blank label |
+| Generic ESC/POS                                                    | Standard commands; UNVERIFIED on any device                                                                                                                   |
 
 ### First print on a real M220
 

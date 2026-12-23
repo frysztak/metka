@@ -269,11 +269,11 @@ export class PrintJob {
       }
       connection.openPage = null
     } catch (cause) {
-      // What the printer expects is unknown now. Only a new connection helps.
+      // Sending anything else would end up in the image. The next job tries again on a new connection.
       await connection.disconnect().catch(() => undefined)
       throw new PrintError('disconnected', 'The previous label could not be completed', { cause })
     }
-    const deadline = Date.now() + 2 * page.printMs + this.#timing.completionGraceMs
+    const deadline = Date.now() + page.printMs + this.#timing.completionGraceMs
     while (!this.#copyEvent && !this.#cancelRequested && Date.now() < deadline) {
       this.#assertConnected()
       await this.#sleep(deadline - Date.now())
@@ -354,6 +354,7 @@ export class PrintJob {
         // Before writing, because a header that fails may have arrived all the same.
         connection.openPage = {
           rasterLeft: segment.rasterBytes ?? 0,
+          rasterBytes: segment.rasterBytes ?? 0,
           finish: this.#segments.filter(({ kind }) => kind === 'finish'),
           printMs: this.#printMs,
         }

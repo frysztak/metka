@@ -3,6 +3,7 @@ import { createBitmap, getDot, prepareBitmap, setDot } from '../bitmap'
 import { decodePrintStream, PrintStreamDecoder } from '../decoder'
 import type { PrinterDriver, PrintSettings } from '../types'
 import { concatBytes } from '../util'
+import { fromNativeDensity, nativeDensity } from './commands'
 import { createGenericEscPosDriver } from './escpos'
 import { phomemoD30 } from './phomemo-d30'
 import { phomemoM110, phomemoM220 } from './phomemo-m'
@@ -63,6 +64,11 @@ describe('Phomemo M family', () => {
     [undefined, 6],
   ])('density %p', (density, native) => {
     expect(encode(phomemoM220, tiny(), { density })[7]).toBe(native)
+  })
+
+  test('the setting can be told from the native density', () => {
+    for (let density = 1; density <= 10; density++)
+      expect(fromNativeDensity(nativeDensity(density, 1, 15))).toBe(density)
   })
 
   test.each([

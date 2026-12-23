@@ -17,6 +17,8 @@ export interface VirtualPrinterOptions {
   loadedLabel?: LabelSize
   /** Drop the connection as soon as the page after this many arrives. */
   disconnectAfterPages?: number
+  /** Drop a half-received image when the connection ends. */
+  forgetsOnDisconnect?: boolean
   /** Run out of labels once this many pages are printed. */
   paperOutAfterPages?: number
   /** `false` imitates a printer that never reports anything. */
@@ -89,7 +91,8 @@ export class VirtualTransport extends BaseTransport {
   }
 
   protected async open(): Promise<void> {
-    this.#decoder = new PrintStreamDecoder()
+    // A lost link does not switch the printer off: it may still wait for the rest of an image.
+    if (this.options.forgetsOnDisconnect) this.#decoder = new PrintStreamDecoder()
     this.#unconfirmed = 0
   }
 

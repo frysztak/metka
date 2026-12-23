@@ -10,3 +10,6 @@ export const TUNING_LIMITS = {
   chunkDelayMs: { min: 0, max: 500 },
   copyDelayMs: { min: 0, max: 10_000 },
 } as const
+
+/** Of one job: more than fit on any roll these printers take. Mostly protects from typing errors. */
+export const MAX_COPIES = 500

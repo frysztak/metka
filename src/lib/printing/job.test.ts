@@ -6,6 +6,7 @@ import { createGenericEscPosDriver } from './drivers/escpos'
 import { phomemoM220 } from './drivers/phomemo-m'
 import { phomemoM02 } from './drivers/phomemo-m02'
 import { virtualPrinter } from './drivers/virtual'
+import { MAX_COPIES } from './limits'
 import type { JobSnapshot, PrintJob, PrintRequest } from './job'
 import { PrintError } from './errors'
 import type { Bytes, EncodedSegment, PrinterDriver } from './types'
@@ -166,6 +167,7 @@ describe('print job', () => {
     await job.done
     expect((await print().done).outcome).toBe('completed')
     expect(() => print({ copies: 0 })).toThrow('Invalid number of copies')
+    expect(() => print({ copies: MAX_COPIES + 1 })).toThrow('Invalid number of copies')
   })
 })
 
@@ -450,7 +452,8 @@ describe('a write that fails inside a label', () => {
     expect(connection.getSnapshot().state).toBe('disconnected')
     await connection.connect()
     expect((await print().done).outcome).toBe('completed')
-    expect(transport.pages).toHaveLength(1)
+    // The rest of the interrupted label and the new one.
+    expect(transport.pages).toHaveLength(2)
   })
 })
 
@@ -523,4 +526,24 @@ test('rests between copies', async () => {
   transport.onPage(() => times.push(Date.now()))
   await print({ copies: 2, copyDelayMs: 80 }).done
   expect((times[1] ?? 0) - (times[0] ?? 0)).toBeGreaterThanOrEqual(75)
+})
+
+describe('a link that breaks inside a label', () => {
+  test.each([true, false])(
+    'reconnecting prints clean labels, whether the printer forgets the image (%p) or not',
+    async (forgetsOnDisconnect) => {
+      const { transport, connection, print } = await setUp({ latencyMs: 2, forgetsOnDisconnect })
+      const job = print({ bitmap: label(200) })
+      await until(() => job.getSnapshot().bytesSent > 5000)
+      transport.simulateDisconnect()
+      expect((await job.done).error?.code).toBe('disconnected')
+      await connection.connect()
+      expect(await print({ copies: 2 }).done).toMatchObject({ outcome: 'completed' })
+      const heights = transport.pages.map((page) => page.bitmap.height)
+      expect(heights).toEqual(forgetsOnDisconnect ? [40, 40] : [200, 40, 40])
+      const reference = await setUp()
+      await reference.print().done
+      expect(transport.pages.at(-2)?.bitmap).toEqual(reference.transport.pages[0]?.bitmap as never)
+    },
+  )
 })

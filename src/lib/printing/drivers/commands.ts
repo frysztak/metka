@@ -39,6 +39,12 @@ export function nativeDensity(density: number | undefined, min: number, max: num
   return Math.round(min + (position * (max - min)) / (DENSITY_SCALE.max - DENSITY_SCALE.min))
 }
 
+/** The setting that leads to a native density, to show what a printer was sent. */
+export function fromNativeDensity(native: number, min = 1, max = 15): number {
+  const range = DENSITY_SCALE.max - DENSITY_SCALE.min
+  return Math.round(DENSITY_SCALE.min + ((native - min) * range) / (max - min))
+}
+
 export function printMs(
   bitmap: Bitmap1,
   dpi: number,

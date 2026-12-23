@@ -1,5 +1,6 @@
 import { PrintError, toPrintError } from './errors'
 import { PrintJob, type PrintRequest } from './job'
+import { MAX_COPIES } from './limits'
 import type { Transport, TransportState } from './transport/transport'
 import type {
   EncodedSegment,
@@ -23,13 +24,18 @@ export interface ConnectionSnapshot {
   job: PrintJob | null
 }
 
+/** More than Bluetooth stacks keep of writes without response. */
+const UNSENT_BYTES = 2048
+
 /** A page whose image has been announced to the printer, but not been sent completely. */
 export interface OpenPage {
   /**
    * Image bytes the printer still takes, whatever they are. A chunk that failed counts as missing, so
-   * this may be too many, but never too few: zeros behind an image do nothing.
+   * this may be too many, but should never be too few: zeros behind an image do nothing.
    */
   rasterLeft: number
+  /** Size of the announced image. */
+  rasterBytes: number
   /** What ends the page. */
   finish: readonly EncodedSegment[]
   printMs: number
@@ -46,7 +52,15 @@ export class PrinterConnection {
   readonly #changes = new Listeners<void>()
   #refresh: Promise<void> | null = null
   #coverReportWrong = false
-  /** @internal Left behind by a job that broke off; the next one completes it. Gone with the link. */
+  /**
+   * @internal Left behind by a job that broke off; the next one completes it, also after connecting
+   * again. UNVERIFIED on real printers, but the cheaper mistake: these printers have a battery and are
+   * not reset by a lost link, so one may well wait for the rest of the image. Without the rest it takes
+   * the next label for it and prints the remainder as garbage, on any number of labels. If it did drop
+   * the image, the zeros come outside of any command. No ESC/POS command starts with NUL, so they
+   * should be skipped (no source confirms it); the footer then feeds to the next gap, at worst one blank
+   * label.
+   */
   openPage: OpenPage | null = null
   readonly #events = new Listeners<PrinterEvent>()
 
@@ -57,7 +71,11 @@ export class PrinterConnection {
     let parser = driver.createStatusParser()
     transport.onStateChange(({ state, unexpected }) => {
       if (state === 'connecting') parser = driver.createStatusParser()
-      if (state !== 'connected') this.openPage = null
+      if (unexpected && this.openPage) {
+        // Chunks the browser had accepted, but not sent.
+        const { rasterLeft, rasterBytes } = this.openPage
+        this.openPage.rasterLeft = Math.min(rasterBytes, rasterLeft + UNSENT_BYTES)
+      }
       this.#update(
         state === 'connecting' ? { state, lost: false, status: {} } : { state, lost: unexpected },
       )
@@ -119,8 +137,9 @@ export class PrinterConnection {
   /** Starts printing. Throws a PrintError right away if the request makes no sense or a job is running. */
   print(request: PrintRequest): PrintJob {
     if (this.isPrinting) throw new PrintError('busy', 'Another job is still printing')
-    if (!Number.isInteger(request.copies ?? 1) || (request.copies ?? 1) < 1) {
-      throw new PrintError('invalid-job', `Invalid number of copies: ${request.copies}`)
+    const { copies = 1 } = request
+    if (!Number.isInteger(copies) || copies < 1 || copies > MAX_COPIES) {
+      throw new PrintError('invalid-job', `Invalid number of copies: ${copies}`)
     }
     const job = new PrintJob(this, request)
     this.#update({ job })
