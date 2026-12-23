@@ -9,5 +9,19 @@ export const migrations: readonly EmbeddedMigration[] = [
     "statements": [
       "CREATE TABLE `settings` (\n\t`key` text PRIMARY KEY NOT NULL,\n\t`value` text NOT NULL,\n\t`updated_at` integer NOT NULL\n);"
     ]
+  },
+  {
+    "tag": "0001_domain",
+    "createdAt": 1798027558360,
+    "hash": "203517a1b6180a45315f17dbdc647fac062c21f8b2fdc27d7bb15dfe0989a772",
+    "statements": [
+      "CREATE TABLE `folders` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`name` text NOT NULL,\n\t`created_at` integer NOT NULL\n);",
+      "CREATE TABLE `label_sizes` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`name` text,\n\t`label` text NOT NULL,\n\t`created_at` integer NOT NULL\n);",
+      "CREATE TABLE `labels` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`name` text NOT NULL,\n\t`folder_id` text,\n\t`document` text NOT NULL,\n\t`revision` integer DEFAULT 1 NOT NULL,\n\t`shape` text NOT NULL,\n\t`width` real NOT NULL,\n\t`height` real NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL,\n\t`last_printed_at` integer,\n\tFOREIGN KEY (`folder_id`) REFERENCES `folders`(`id`) ON UPDATE no action ON DELETE set null\n);",
+      "CREATE INDEX `labels_updated_at_idx` ON `labels` (`updated_at`);",
+      "CREATE INDEX `labels_folder_id_idx` ON `labels` (`folder_id`,`updated_at`);",
+      "CREATE TABLE `printers` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`driver_id` text,\n\t`driver_config` text,\n\t`transport` text NOT NULL,\n\t`name` text NOT NULL,\n\t`device_name` text,\n\t`bluetooth_ids` text NOT NULL,\n\t`usb_vendor_id` integer,\n\t`usb_product_id` integer,\n\t`usb_serial_number` text,\n\t`roll` text,\n\t`density` integer,\n\t`speed` text,\n\t`offset_x_mm` real,\n\t`is_default` integer DEFAULT false NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`last_connected_at` integer\n);",
+      "CREATE UNIQUE INDEX `printers_default_idx` ON `printers` (`is_default`) WHERE \"printers\".\"is_default\" = 1;"
+    ]
   }
 ]

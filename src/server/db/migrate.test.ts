@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { migrationsModulePath, renderMigrationsModule } from '../../../scripts/embed-migrations'
 import { applyMigrations, type EmbeddedMigration } from './migrate'
+import { migrations } from './migrations.gen'
 
 const first: EmbeddedMigration = {
   tag: '0000_a',
@@ -32,4 +33,17 @@ test('rolls back everything when a migration fails', () => {
 
 test('embedded migrations match drizzle/ (run `bun run db:generate` if this fails)', async () => {
   expect(await Bun.file(migrationsModulePath).text()).toBe(await renderMigrationsModule())
+})
+
+test('a database from the first release upgrades and keeps its settings', () => {
+  const sqlite = new Database(':memory:')
+  applyMigrations(sqlite, migrations.slice(0, 1))
+  sqlite.run("INSERT INTO settings VALUES ('units', '\"in\"', 1)")
+  expect(applyMigrations(sqlite, migrations)).toEqual(
+    migrations.slice(1).map((migration) => migration.tag),
+  )
+  expect(sqlite.query('SELECT key, value FROM settings').all()).toEqual([
+    { key: 'units', value: '"in"' },
+  ])
+  expect(sqlite.query('SELECT * FROM labels').all()).toEqual([])
 })

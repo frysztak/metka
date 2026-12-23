@@ -19,5 +19,5 @@ export const trpcClient = createTRPCClient<AppRouter>({
   links: [httpLink({ url: '/api/trpc' })],
 })
 
-/** `useQuery(trpc.settings.list.queryOptions())`, `useMutation(trpc.settings.set.mutationOptions())` */
+/** `useQuery(trpc.settings.get.queryOptions())`, `useMutation(trpc.settings.update.mutationOptions())` */
 export const trpc = createTRPCOptionsProxy<AppRouter>({ client: trpcClient, queryClient })
