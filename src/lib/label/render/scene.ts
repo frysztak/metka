@@ -17,7 +17,8 @@ import type {
   TextLikeElement,
 } from '../schema'
 import { pixelsPerMm, pointsToMm } from '../units'
-import { layoutText, type TextMeasurer, type TextStyle } from './text-layout'
+import type { Size } from '../size'
+import { layoutText, splitGraphemes, type TextMeasurer, type TextStyle } from './text-layout'
 
 export type Ink = 'black' | 'white'
 
@@ -58,6 +59,8 @@ export type SceneItem =
     }
   | ({ kind: 'code' } & CodeShape)
   | { kind: 'image'; image: ImageElement }
+
+export type TextItem = Extract<SceneItem, { kind: 'text' }>
 
 /** Dark rectangles on a grid of whole printer dots. */
 export interface CodeShape {
@@ -172,16 +175,61 @@ function textItems(
     }))
 }
 
-function fillBox(element: LabelElement, color: Ink): SceneItem {
+function fillBox(element: Size, color: Ink): SceneItem {
   const { width, height } = element
   return { kind: 'rect', x: 0, y: 0, width, height, radius: 0, fill: color, stroke: null }
+}
+
+/** Black around the letters of inverted text, in em. */
+const INVERT_PADDING = 0.1
+
+/**
+ * Black under inverted text: the box, and more where letters reach its edge or stick out, such as
+ * slanted ones, accents and what follows letter spacing. White on white would be cut off.
+ */
+function getInvertedBackground(
+  element: Size,
+  items: readonly SceneItem[],
+  measurer: TextMeasurer,
+): SceneItem {
+  let [left, top, right, bottom] = [0, 0, element.width, element.height]
+  for (const item of items) {
+    if (item.kind !== 'text') continue
+    const { font, weight, size, letterSpacing } = item
+    const padding = INVERT_PADDING * size
+    let { x } = item
+    for (const part of letterSpacing === 0 ? [item.text] : splitGraphemes(item.text)) {
+      const width = measurer.width(part, font, weight)
+      const ink = measurer.ink?.(part, font, weight) ?? {
+        left: 0,
+        right: width,
+        ...measurer.metrics(font, weight),
+      }
+      left = Math.min(left, x + ink.left * size - padding)
+      right = Math.max(right, x + ink.right * size + padding)
+      top = Math.min(top, item.baseline - ink.ascent * size - padding)
+      bottom = Math.max(bottom, item.baseline + ink.descent * size + padding)
+      x += (width + letterSpacing) * size
+    }
+  }
+  return {
+    kind: 'rect',
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+    radius: 0,
+    fill: 'black',
+    stroke: null,
+  }
 }
 
 function textElementItems(element: TextLikeElement, options: SceneOptions): SceneItem[] {
   const box = { x: 0, y: 0, width: element.width, height: element.height }
   const color = element.invert ? 'white' : 'black'
   const items = textItems(resolveText(element, options), element, box, options.measurer, color)
-  return element.invert ? [fillBox(element, 'black'), ...items] : items
+  if (!element.invert) return items
+  return [getInvertedBackground(element, items, options.measurer), ...items]
 }
 
 function barcodeItems(element: BarcodeElement, options: SceneOptions): SceneItem[] {

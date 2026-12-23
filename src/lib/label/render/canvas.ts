@@ -297,8 +297,7 @@ function drawImage(painter: Painter, box: Box, image: ImageElement): void {
   if (!bitmap) return
   if (!monochromeImages) {
     inBox(painter, box, () => {
-      if (image.invert) context.filter = 'invert(1)'
-      drawFitted(context, bitmap, image, scale)
+      drawFitted(context, image.invert ? getInverted(bitmap) : bitmap, image, scale)
     })
     return
   }
@@ -321,9 +320,27 @@ function drawImage(painter: Painter, box: Box, image: ImageElement): void {
   context.drawImage(layer.canvas, left, top)
 }
 
+const inverted = new WeakMap<ImageBitmap, OffscreenCanvas>()
+
+/** Not with `context.filter`: Safari ignores it, and clipping makes it unreliable elsewhere. */
+function getInverted(bitmap: ImageBitmap): OffscreenCanvas {
+  let result = inverted.get(bitmap)
+  if (!result) {
+    const { canvas, context } = createCanvas(bitmap.width, bitmap.height)
+    context.drawImage(bitmap, 0, 0)
+    const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height)
+    const { data } = pixels
+    for (let i = 0; i < data.length; i++) if (i % 4 !== 3) data[i] = 255 - (data[i] ?? 0)
+    context.putImageData(pixels, 0, 0)
+    result = canvas
+    inverted.set(bitmap, result)
+  }
+  return result
+}
+
 function drawFitted(
   context: LabelCanvasContext,
-  bitmap: ImageBitmap,
+  bitmap: ImageBitmap | OffscreenCanvas,
   { fit, width, height }: ImageElement,
   scale: number,
 ): void {
@@ -336,12 +353,14 @@ function drawFitted(
     return
   }
   const ratios = [w / bitmap.width, h / bitmap.height] as const
-  const ratio = fit === 'contain' ? Math.min(...ratios) : Math.max(...ratios)
-  const [dw, dh] = [bitmap.width * ratio, bitmap.height * ratio]
   if (fit === 'cover') {
-    context.beginPath()
-    context.rect(0, 0, w, h)
-    context.clip()
+    // Only the part that is seen is drawn, which needs no clipping.
+    const ratio = Math.max(...ratios)
+    const [sw, sh] = [w / ratio, h / ratio]
+    context.drawImage(bitmap, (bitmap.width - sw) / 2, (bitmap.height - sh) / 2, sw, sh, 0, 0, w, h)
+    return
   }
+  const ratio = Math.min(...ratios)
+  const [dw, dh] = [bitmap.width * ratio, bitmap.height * ratio]
   context.drawImage(bitmap, (w - dw) / 2, (h - dh) / 2, dw, dh)
 }

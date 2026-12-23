@@ -132,9 +132,9 @@ export async function imageElementFromFile(
     src = canvas.toDataURL('image/png')
     if (src.length <= LIMITS.imageDataUrlLength) break
     // Photographs: JPEG has no transparency, but those rarely need it.
-    context.globalCompositeOperation = 'destination-over'
     context.fillStyle = '#fff'
     context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
     src = canvas.toDataURL('image/jpeg', 0.85)
     if (src.length <= LIMITS.imageDataUrlLength) break
   }

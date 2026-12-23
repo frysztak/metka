@@ -5,7 +5,7 @@ import { getCanvasSize } from '../size'
 import { MM_PER_INCH } from '../units'
 import { DEFAULT_DPI } from './canvas'
 import { getFont } from './fonts'
-import { buildScene, type SceneItem } from './scene'
+import { buildScene, type SceneItem, type TextItem } from './scene'
 import type { TextMeasurer } from './text-layout'
 
 export interface SvgOptions extends ContentContext {
@@ -14,6 +14,11 @@ export interface SvgOptions extends ContentContext {
   dpi?: number
   /** White paper under the content. Default true. */
   background?: boolean
+  /**
+   * Path data for a text, in thousandths of its size from the start of its baseline. Texts without
+   * one stay text, which needs the font to be installed.
+   */
+  outline?: (item: TextItem) => string | null
   /** Throws if an element cannot be drawn, instead of leaving it out. */
   isStrict?: boolean
 }
@@ -50,14 +55,19 @@ function tag(name: string, attributes: Record<string, AttributeValue>, content =
   return content === '' ? `<${name}${list}/>` : `<${name}${list}>${content}</${name}>`
 }
 
-function itemToSvg(item: SceneItem, element: LabelElement, dpi: number): string {
+function itemToSvg(
+  item: SceneItem,
+  element: LabelElement,
+  options: Pick<SvgOptions, 'outline'> & { dpi: number },
+): string {
+  const { dpi } = options
   switch (item.kind) {
     case 'rect':
     case 'ellipse': {
       const { stroke } = item
       if (stroke && 2 * stroke.width >= Math.min(item.width, item.height)) {
         // The outline covers everything; drawn as one it would have a size of zero or less.
-        return itemToSvg({ ...item, fill: stroke.color, stroke: null }, element, dpi)
+        return itemToSvg({ ...item, fill: stroke.color, stroke: null }, element, options)
       }
       const inset = (stroke?.width ?? 0) / 2
       const width = Math.max(0, item.width - 2 * inset)
@@ -75,6 +85,15 @@ function itemToSvg(item: SceneItem, element: LabelElement, dpi: number): string 
       return tag('rect', { x: item.x + inset, y: item.y + inset, width, height, rx, ...paint })
     }
     case 'text': {
+      const outline = options.outline?.(item)
+      if (outline !== undefined && outline !== null) {
+        const position = `translate(${roundMm(item.x)} ${roundMm(item.baseline)})`
+        const scale = `scale(${(item.size / 1000).toFixed(8)})`
+        return (
+          outline &&
+          tag('path', { d: outline, transform: `${position} ${scale}`, fill: item.color })
+        )
+      }
       const { family, generic } = getFont(item.font)
       return tag(
         'text',
@@ -134,8 +153,8 @@ const INVERT_FILTER =
   '<filter id="invert" color-interpolation-filters="sRGB"><feColorMatrix values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0"/></filter>'
 
 /**
- * A standalone SVG in millimetres. Text stays text and refers to the fonts by name, so it needs them
- * installed to look the same elsewhere. Pictures keep their original colours.
+ * A standalone SVG in millimetres. Text refers to the fonts by name unless `outline` is given.
+ * Pictures keep their original colours.
  */
 export function buildSvg(document: LabelDocument, options: SvgOptions): string {
   const { dpi = DEFAULT_DPI, background = true } = options
@@ -151,7 +170,7 @@ export function buildSvg(document: LabelDocument, options: SvgOptions): string {
       const rotate = rotation
         ? ` rotate(${rotation} ${roundMm(element.width / 2)} ${roundMm(element.height / 2)})`
         : ''
-      const content = items.map((item) => itemToSvg(item, element, dpi)).join('')
+      const content = items.map((item) => itemToSvg(item, element, { ...options, dpi })).join('')
       return (
         content &&
         tag('g', { transform: `translate(${roundMm(x)} ${roundMm(y)})${rotate}` }, content)

@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
-import { createDocument, createElement, getBounds, type LabelElement, symbologies } from '..'
+import {
+  createDocument,
+  createElement,
+  getBounds,
+  type LabelElement,
+  pointsToMm,
+  symbologies,
+} from '..'
 import { encodeBarcode, getCheckDigit, validateBarcode, validateQr } from '../codes'
 import { getIconPaths, iconCatalogue } from '../icons'
 import { labelTemplates } from '../templates'
@@ -10,7 +17,7 @@ import { getLabelIssues } from './issues'
 import { type Pixels, rotatePixels, toMonochrome } from './monochrome'
 import { setPngResolution } from './png'
 import { reflow } from './reflow'
-import { type CodeShape, layoutBarcode, layoutQr, placeCodeOnGrid } from './scene'
+import { buildScene, type CodeShape, layoutBarcode, layoutQr, placeCodeOnGrid } from './scene'
 import { buildSvg } from './svg'
 import { layoutText, type TextStyle } from './text-layout'
 
@@ -373,4 +380,50 @@ test('every icon can be drawn', () => {
     expect(paths?.length).toBeGreaterThan(0)
     expect(paths?.join()).not.toMatch(/NaN|undefined/)
   }
+})
+
+const getBackground = (measurer = fakeMeasurer) => {
+  const element = createElement('text', {
+    content: 'Rice',
+    invert: true,
+    align: 'center',
+    fontSize: 10,
+    width: 20,
+    height: 8,
+    verticalAlign: 'middle',
+  })
+  const document = createDocument({ shape: 'rect', width: 50, height: 30 }, [element])
+  const [scene] = buildScene(document, { measurer, dpi: 203 })
+  const item = scene?.items[0]
+  if (item?.kind !== 'rect') throw new Error('No background')
+  return item
+}
+
+describe('inverted text', () => {
+  test('keeps the box as its background while the letters fit', () => {
+    expect(getBackground()).toMatchObject({ x: 0, y: 0, width: 20, height: 8 })
+  })
+
+  test('has its background extended to letters that stick out', () => {
+    const slanted = {
+      ...fakeMeasurer,
+      ink: () => ({ left: -2.5, right: 8, ascent: 0.9, descent: 0.3 }),
+    }
+    const { x, width } = getBackground(slanted)
+    const em = pointsToMm(10)
+    // Two em wide and centred.
+    const start = 10 - em
+    expect(x).toBeCloseTo(Math.min(0, start - 2.6 * em), 2)
+    expect(x + width).toBeCloseTo(start + 8.1 * em, 2)
+  })
+})
+
+test('an outline replaces the text of an SVG', () => {
+  const document = createDocument({ shape: 'rect', width: 50, height: 30 }, [
+    createElement('text', { content: 'Rice' }),
+  ])
+  const svg = buildSvg(document, { measurer: fakeMeasurer, outline: () => 'M0 0L1 1Z' })
+  expect(svg).toContain('d="M0 0L1 1Z"')
+  expect(svg).not.toContain('<text')
+  expect(buildSvg(document, { measurer: fakeMeasurer, outline: () => null })).toContain('<text')
 })
