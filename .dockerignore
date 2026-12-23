@@ -1,0 +1,14 @@
+*
+!drizzle
+!messages
+!project.inlang
+!public
+!scripts
+!server
+!src
+!bun.lock
+!package.json
+!paraglide.config.ts
+!tsconfig.json
+!vite.config.ts
+src/paraglide

@@ -1,0 +1,17 @@
+services:
+  metka:
+    build: .
+    image: metka:latest
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    volumes:
+      - metka-data:/data
+      # Built-in HTTPS, see README. The files must be readable by uid 65532.
+      # - ./certs:/certs:ro
+    # environment:
+    #   TLS_CERT_FILE: /certs/cert.pem
+    #   TLS_KEY_FILE: /certs/key.pem
+
+volumes:
+  metka-data:
