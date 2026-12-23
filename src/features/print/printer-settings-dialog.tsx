@@ -25,29 +25,38 @@ import { formatLength, LIMITS, parseLength, toDisplayUnit, formatNumber } from '
 import { getMediaTypeName } from '@/lib/label/names'
 import { dotsToMm, type HeadAlignment, type PrinterDriver, TUNING_LIMITS } from '@/lib/printing'
 import { useSettings } from '@/lib/use-settings'
+import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import type { SavedPrinter } from './connections'
 import { DensitySlider } from './density-slider'
 import { DriverConfigFields } from './driver-config-fields'
+import { useInitialFocus } from './initial-focus'
 import { InfoBox } from './info-box'
 import { MediaTypeSelect } from './media-type-select'
 import { getModelGroups } from './model-picker'
 import { printTestLabel, saveSettings } from './printer-actions'
 import { RollSelect } from './roll-select'
 import type { Roll } from './rolls'
-import { removePrinter, setDefaultPrinter } from './session'
+import { driverRegistry, removePrinter, setDefaultPrinter } from './session'
+import { TaskLine } from './task-line'
 import { getAlignmentName, getSpeedName, getTransportName, getVerificationText } from './texts'
+import { touchTargets } from './touch'
 import { type PrinterView, usePrintTask } from './use-printers'
 
 /** Settings of one saved printer. Every change is saved at once. */
 export function PrinterSettingsDialog(props: { view: PrinterView | null; onClose: () => void }) {
   const { view, onClose } = props
+  const focus = useInitialFocus()
   return (
     <Dialog open={view !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
+        {...focus}
         showCloseButton={false}
-        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-140 data-nested-dialog-open:after:absolute data-nested-dialog-open:after:inset-0 data-nested-dialog-open:after:z-10 data-nested-dialog-open:after:bg-black/20"
+        className={cn(
+          touchTargets,
+          'flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-140 data-nested-dialog-open:after:absolute data-nested-dialog-open:after:inset-0 data-nested-dialog-open:after:z-10 data-nested-dialog-open:after:bg-black/20',
+        )}
       >
         {view && <PrinterSettings key={view.printer.id} view={view} onClose={onClose} />}
       </DialogContent>
@@ -77,7 +86,7 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
     <>
       <header className="flex items-start gap-3 border-b px-5 py-4 sm:px-6">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <DialogTitle className="truncate text-lg leading-snug font-semibold">
+          <DialogTitle className="text-lg break-words leading-snug font-semibold">
             {printer.name}
           </DialogTitle>
           <DialogDescription>{getTransportName(printer.transport)}</DialogDescription>
@@ -91,6 +100,7 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5 sm:px-6">
+        <TaskLine />
         <FormRow label={m.printers_name()} htmlFor={`${id}-name`}>
           <NameInput id={`${id}-name`} printer={printer} />
         </FormRow>
@@ -228,6 +238,12 @@ function FormRow(props: { label: string; htmlFor: string; hint?: string; childre
 /** Saves when the user leaves the field or presses Enter. An empty name is not accepted. */
 function NameInput({ id, printer }: { id: string; printer: SavedPrinter }) {
   const [name, setName] = useState(printer.name)
+  // Another model may bring another name.
+  const [savedName, setSavedName] = useState(printer.name)
+  if (savedName !== printer.name) {
+    setSavedName(printer.name)
+    setName(printer.name)
+  }
   const commit = () => {
     const trimmed = name.trim()
     setName(trimmed || printer.name)
@@ -236,6 +252,7 @@ function NameInput({ id, printer }: { id: string; printer: SavedPrinter }) {
   return (
     <Input
       id={id}
+      data-autofocus
       value={name}
       maxLength={LIMITS.nameLength}
       autoComplete="off"
@@ -261,6 +278,7 @@ function ModelField(props: {
     // The other settings are on the scale of the previous model.
     void saveSettings(printer, {
       driverId,
+      modelName: driverRegistry.get(driverId)?.name,
       driverConfig: null,
       density: null,
       speed: null,
@@ -286,7 +304,7 @@ function ModelField(props: {
               <SelectGroup key={vendor}>
                 <SelectLabel>{vendor}</SelectLabel>
                 {drivers.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
+                  <SelectItem key={item.id} value={item.id} className="pointer-coarse:min-h-11">
                     {item.name}
                   </SelectItem>
                 ))}
@@ -330,7 +348,7 @@ function AdvancedFields({ printer, driver }: { printer: SavedPrinter; driver: Pr
   const ble = printer.transport === 'bluetooth' ? driver.ble : null
   return (
     <details className="group rounded-xl border">
-      <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-4 py-3 text-[13px] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+      <summary className="flex pointer-coarse:min-h-11 cursor-pointer list-none items-center justify-between rounded-xl px-4 py-3 text-[13px] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
         {m.printers_advanced()}
         <ChevronDownIcon
           className="size-4 text-muted-foreground group-open:rotate-180"

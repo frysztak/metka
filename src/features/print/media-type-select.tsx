@@ -16,7 +16,7 @@ export function MediaTypeSelect(props: {
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false}>
         {options.map((option) => (
-          <SelectItem key={option} value={option}>
+          <SelectItem key={option} value={option} className="pointer-coarse:min-h-11">
             {getName(option)}
           </SelectItem>
         ))}

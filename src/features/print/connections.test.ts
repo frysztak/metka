@@ -19,6 +19,7 @@ function createServer() {
     const row: SavedPrinter = {
       id: existing?.id ?? `p${rows.length + 1}`,
       driverConfig: null,
+      nameIsAuto: true,
       deviceName: null,
       usbVendorId: null,
       usbProductId: null,
@@ -93,7 +94,8 @@ class SilentTransport extends VirtualTransport {
   }
 }
 
-function setUp(connectTimeoutMs?: number) {
+function setUp(connectTimeoutMs?: number, last: string | null = null) {
+  const memory = { last }
   const server = createServer()
   const permitted: DiscoveredPrinter[] = []
   const choices: (DiscoveredPrinter | PrintError)[] = []
@@ -102,6 +104,7 @@ function setUp(connectTimeoutMs?: number) {
     registry: createDefaultRegistry(),
     save: server.save,
     connectTimeoutMs,
+    memory: { load: () => memory.last, save: (id) => void (memory.last = id) },
     listPermitted: async () => permitted,
     request: async (kind, options) => {
       requests.push([kind, options])
@@ -112,7 +115,7 @@ function setUp(connectTimeoutMs?: number) {
     },
   })
   const linkOf = (id: string) => connections.getSnapshot().links.get(id)
-  return { ...server, permitted, choices, requests, connections, linkOf }
+  return { ...server, memory, permitted, choices, requests, connections, linkOf }
 }
 
 describe('printer connections', () => {
@@ -180,6 +183,18 @@ describe('printer connections', () => {
     expect(requests.at(-1)).toEqual(['bluetooth', { name: 'Q199E1234567' }])
     expect(rows[0]).toMatchObject({ name: 'Kitchen', bluetoothIds: ['new', 'old'] })
     expect(linkOf(printer.id)?.error).toBeNull()
+  })
+
+  test('remembers the printer used last until it is removed', async () => {
+    const { connections, memory, save } = setUp(undefined, 'p9')
+    expect(connections.getSnapshot().selectedId).toBe('p9')
+    const first = await connections.add(createDevice('a').device, { driver: phomemoM220 })
+    const second = await save({ driverId: 'phomemo-m220', transport: 'bluetooth', name: 'B' })
+    expect(memory.last).toBe(first.id)
+    await connections.connect(second, { device: createDevice('b').device })
+    expect(memory.last).toBe(second.id)
+    await connections.forget(second.id)
+    expect(memory.last).toBeNull()
   })
 
   test('several clicks share one attempt', async () => {

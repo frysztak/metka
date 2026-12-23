@@ -5,9 +5,10 @@ import {
   DiscIcon,
   PrinterIcon,
   TriangleAlertIcon,
+  UnplugIcon,
   XIcon,
 } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -25,6 +26,8 @@ import { saveSettings } from './printer-actions'
 import { printTasks } from './session'
 import type { PrintTask } from './tasks'
 import { getErrorText } from './texts'
+import { touchTargets } from './touch'
+import { TASK_DOCK_PROPS } from './unobtrusive'
 import { usePrintTask } from './use-printers'
 
 function Card(props: { isAlert?: boolean; isCompact?: boolean; children: ReactNode }) {
@@ -32,7 +35,8 @@ function Card(props: { isAlert?: boolean; isCompact?: boolean; children: ReactNo
     <div
       role={props.isAlert ? 'alert' : 'status'}
       className={cn(
-        'flex w-(--width) flex-col rounded-xl font-sans border bg-popover text-popover-foreground shadow-[0_8px_24px_-12px_rgb(0_0_0/.2)] max-sm:w-full',
+        touchTargets,
+        'flex w-full flex-col rounded-xl font-sans border bg-popover text-popover-foreground shadow-[0_8px_24px_-12px_rgb(0_0_0/.2)]',
         props.isCompact ? 'px-4 py-3.5' : 'gap-3.5 p-5',
       )}
     >
@@ -42,6 +46,56 @@ function Card(props: { isAlert?: boolean; isCompact?: boolean; children: ReactNo
 }
 
 const small = 'px-3 text-[13px] max-md:h-10'
+
+/** What the task is doing or what became of it, in a few words. */
+export function getTaskTitle(task: PrintTask): string {
+  const { spec, earlierCopies, completedCopies, result, job, isCancelling } = task
+  if (result?.outcome === 'completed') return m.print_done({ count: completedCopies })
+  if (result?.outcome === 'cancelled') return m.print_cancelled()
+  if (result?.error?.code === 'disconnected') return m.print_lost_title({ name: spec.printer.name })
+  if (result?.error?.code === 'media-mismatch') return m.print_mismatch_title()
+  if (result) return m.print_failed_title()
+  if (isCancelling) return m.print_cancelling()
+  if (job?.pauseReason)
+    return job.pauseReason === 'cover-open' ? m.print_cover_title() : m.print_paper_title()
+  if (!job || job.state === 'preparing') return m.print_preparing()
+  return m.print_progress({ current: earlierCopies + job.currentCopy, total: spec.copies })
+}
+
+/** Label of the button that prints what is missing. */
+export function getRetryText({ spec, completedCopies, result }: PrintTask): string {
+  const code = result?.error?.code
+  if (code !== 'disconnected' && code !== 'connect-failed') return m.action_retry()
+  return completedCopies > 0
+    ? m.print_reconnect_more({ count: spec.copies - completedCopies })
+    : m.print_reconnect()
+}
+
+/**
+ * The task as a part of a page, between its content. Sticks to the edge of the screen if that part is
+ * out of sight. A small screen has no room for that; there the page scrolls to it.
+ */
+export function TaskDock() {
+  const task = usePrintTask()
+  const ref = useRef<HTMLDivElement>(null)
+  const isShown = task !== null && (!task.result || task.result.outcome === 'failed')
+  const state = isShown && `${task.id} ${task.result?.outcome} ${task.job?.pauseReason}`
+  useEffect(() => {
+    const rect = ref.current?.getBoundingClientRect()
+    if (state && rect && (rect.top < 0 || rect.bottom > window.innerHeight))
+      ref.current?.scrollIntoView({ block: 'center' })
+  }, [state])
+  if (!isShown) return null
+  return (
+    <div
+      ref={ref}
+      {...TASK_DOCK_PROPS}
+      className="[@media(min-height:700px)]:sticky top-2 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[5] max-w-xl md:top-18 md:bottom-4"
+    >
+      <PrintTaskCard />
+    </div>
+  )
+}
 
 /** The running or interrupted print task, whatever state it is in. */
 export function PrintTaskCard() {
@@ -68,20 +122,15 @@ function getWarningText(warnings: readonly PrintWarning[]): string | null {
 }
 
 function ProgressCard({ task }: { task: PrintTask }) {
-  const { spec, earlierCopies, job, isCancelling } = task
+  const { spec, job, isCancelling } = task
   const warning = getWarningText(job?.warnings ?? [])
   const isPreparing = !job || job.state === 'preparing'
-  const title = isCancelling
-    ? m.print_cancelling()
-    : isPreparing
-      ? m.print_preparing()
-      : m.print_progress({ current: earlierCopies + job.currentCopy, total: spec.copies })
   return (
     <Card>
       <Notice
         tone="neutral"
         icon={PrinterIcon}
-        title={title}
+        title={getTaskTitle(task)}
         body={`${spec.printer.name} · ${spec.label.name}`}
       >
         <Progress aria-label={m.print_progress_label()} value={getPercent(task)} />
@@ -152,7 +201,7 @@ function PausedCard({ task }: { task: PrintTask }) {
         <p className="text-[13px] leading-normal text-muted-foreground">
           {m.print_continue_hint()}
         </p>
-        <Label className="gap-2 text-[13px] font-normal">
+        <Label className="gap-2 text-[13px] font-normal pointer-coarse:min-h-11">
           <Checkbox checked={isForever} onCheckedChange={setIsForever} />
           {m.print_ignore_status()}
         </Label>
@@ -175,7 +224,6 @@ function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null
   const { printer } = spec
   const kind =
     printer.transport === 'usb' || printer.transport === 'bluetooth' ? printer.transport : null
-  const missing = spec.copies - completedCopies
   const printed = m.print_partly_printed({ count: completedCopies, total: spec.copies })
   const close = (
     <Button variant="outline" className={small} onClick={() => printTasks.dismiss()}>
@@ -228,7 +276,9 @@ function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null
     <Card isAlert>
       <Notice
         tone="danger"
-        icon={canConnect && kind === 'bluetooth' ? BluetoothOffIcon : TriangleAlertIcon}
+        icon={
+          !canConnect ? TriangleAlertIcon : kind === 'bluetooth' ? BluetoothOffIcon : UnplugIcon
+        }
         title={isLost ? m.print_lost_title({ name: printer.name }) : m.print_failed_title()}
         body={
           isLost
@@ -239,11 +289,7 @@ function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null
         <div className="flex flex-wrap justify-end gap-2">
           {close}
           <Button className={small} onClick={() => void printTasks.retry()}>
-            {canConnect
-              ? completedCopies > 0
-                ? m.print_reconnect_more({ count: missing })
-                : m.print_reconnect()
-              : m.action_retry()}
+            {getRetryText(task)}
           </Button>
         </div>
       </Notice>

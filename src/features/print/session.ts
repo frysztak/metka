@@ -25,7 +25,29 @@ function cachePrinter(printer: SavedPrinter): void {
   )
 }
 
+const LAST_PRINTER_KEY = 'metka-last-printer'
+
+/** Without storage, for example in a strict private window, the choice lasts until the page is closed. */
+const memory = {
+  load: () => {
+    try {
+      return localStorage.getItem(LAST_PRINTER_KEY)
+    } catch {
+      return null
+    }
+  },
+  save: (id: string | null) => {
+    try {
+      if (id === null) localStorage.removeItem(LAST_PRINTER_KEY)
+      else localStorage.setItem(LAST_PRINTER_KEY, id)
+    } catch {
+      // see above
+    }
+  },
+}
+
 export const connections = new PrinterConnections({
+  memory,
   registry: driverRegistry,
   save: async (input) => {
     const printer = await trpcClient.printers.upsert.mutate(input)
@@ -61,9 +83,10 @@ export async function updatePrinter(
   changes: SettingsInput & { name?: string },
 ): Promise<SavedPrinter> {
   const { name, ...settings } = changes
+  const { modelName: _, ...columns } = changes
   await queryClient.cancelQueries(trpc.printers.list.pathFilter())
   const defined = Object.fromEntries(
-    Object.entries(changes).filter(([, value]) => value !== undefined),
+    Object.entries(columns).filter(([, value]) => value !== undefined),
   )
   cachePrinter({ ...printer, ...defined })
   try {

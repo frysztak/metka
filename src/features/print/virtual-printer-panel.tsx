@@ -8,6 +8,7 @@ import {
   bitmapToRgba,
   type DecodedPage,
   dotsToMm,
+  fromNativeDensity,
   type VirtualPrinterOptions,
 } from '@/lib/printing'
 import { formatDimensions } from '@/lib/label'
@@ -17,6 +18,8 @@ import { getLocale } from '@/paraglide/runtime'
 import { connections } from './session'
 import type { PrinterView } from './use-printers'
 
+/** Of the setting; the printer itself counts to 15. */
+const DENSITY_MAX = 10
 const COUNTS = [0, 1, 2, 3]
 const LOADED_SIZES = [null, [50, 30], [40, 30], [40, 40], [62, 29]] as const
 const LATENCIES = [0, 20, 100]
@@ -127,7 +130,7 @@ export function VirtualPrinterPanel({ view }: { view: PrinterView }) {
           getName={getCountName}
           onChange={(value) => simulate({ disconnectAfterPages: getLimit(value) })}
         />
-        <div className="flex flex-col justify-end gap-3">
+        <div className="flex flex-col justify-end gap-3 pointer-coarse:gap-1">
           <SwitchControl
             label={m.printers_sim_paper_out()}
             checked={paperOut}
@@ -204,7 +207,8 @@ function PageItem({ page, number, dpi }: { page: DecodedPage; number: number; dp
           number,
           width: size[0] ?? 0,
           height: size[1] ?? 0,
-          density: params.density ?? '–',
+          density: params.density === undefined ? '–' : fromNativeDensity(params.density),
+          max: DENSITY_MAX,
           speed: params.speed ?? '–',
         })}
       </span>
@@ -254,7 +258,7 @@ function SelectControl(props: {
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>
           {options.map((option) => (
-            <SelectItem key={option} value={option}>
+            <SelectItem key={option} value={option} className="pointer-coarse:min-h-11">
               {getName(option)}
             </SelectItem>
           ))}
@@ -271,7 +275,7 @@ function SwitchControl(props: {
 }) {
   const id = useId()
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex items-center justify-between gap-3 pointer-coarse:min-h-11">
       <Label htmlFor={id} className="text-[13px] font-medium">
         {props.label}
       </Label>

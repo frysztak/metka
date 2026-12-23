@@ -29,6 +29,7 @@ const printer: SavedPrinter = {
   driverConfig: null,
   transport: 'virtual',
   name: 'Virtual printer',
+  nameIsAuto: true,
   deviceName: null,
   bluetoothIds: [],
   usbVendorId: null,

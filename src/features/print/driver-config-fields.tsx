@@ -49,7 +49,7 @@ export function DriverConfigFields(props: {
               </SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>
                 {options.map((option) => (
-                  <SelectItem key={option} value={option}>
+                  <SelectItem key={option} value={option} className="pointer-coarse:min-h-11">
                     {format(option)}
                   </SelectItem>
                 ))}

@@ -5,9 +5,11 @@ import { Button } from '@/components/ui/button'
 import type { LabelDefinition } from '@/lib/label'
 import { getSizeName } from '@/lib/label/names'
 import { useSettings } from '@/lib/use-settings'
+import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { Notice } from './notice'
 import type { Roll } from './rolls'
+import { touchTargets } from './touch'
 
 /** "Different roll loaded", before printing. */
 export function MismatchDialog(props: {
@@ -27,7 +29,10 @@ export function MismatchDialog(props: {
         <AlertDialogContent
           aria-labelledby={`${id}-title`}
           aria-describedby={`${id}-body`}
-          className="gap-3.5 p-5 data-[size=default]:max-w-[calc(100%-2rem)] data-[size=default]:sm:max-w-md"
+          className={cn(
+            touchTargets,
+            'gap-3.5 p-5 data-[size=default]:max-w-[calc(100%-2rem)] data-[size=default]:sm:max-w-md',
+          )}
         >
           <Notice
             tone="warning"

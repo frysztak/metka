@@ -9,6 +9,7 @@ import { AddPrinterPanel } from '@/features/print/add-printer-panel'
 import { CustomRollDialog } from '@/features/print/custom-roll-dialog'
 import { saveSettings } from '@/features/print/printer-actions'
 import { getRollKey, getRollPresets, type Roll, toRoll } from '@/features/print/rolls'
+import { touchTargets } from '@/features/print/touch'
 import { type PrinterView, usePrinters } from '@/features/print/use-printers'
 import { getSizeName } from '@/lib/label/names'
 import { defaultSettings } from '@/lib/settings'
@@ -25,6 +26,7 @@ export function WelcomePage() {
   const { update } = useSettings()
   const { active } = usePrinters()
   const [step, setStep] = useState(1)
+  const next = useRef<HTMLButtonElement>(null)
 
   const finish = () => {
     // At once, so that the first screen does not send the user back here.
@@ -48,7 +50,12 @@ export function WelcomePage() {
           : m.onboarding_continue_without()
 
   return (
-    <main className="flex min-h-dvh flex-col bg-background md:items-center md:justify-center md:bg-muted md:p-6 dark:md:bg-background">
+    <main
+      className={cn(
+        touchTargets,
+        'flex min-h-dvh flex-col bg-background md:items-center md:justify-center md:bg-muted md:p-6 dark:md:bg-background',
+      )}
+    >
       <div className="flex w-full flex-1 flex-col gap-4 px-5 pt-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] md:min-h-180 md:max-w-lg md:flex-none md:rounded-2xl md:border md:bg-background md:px-8 md:py-6 md:shadow-sm">
         <div className="flex h-11 shrink-0 items-center justify-between">
           <div className="flex gap-1.5">
@@ -74,7 +81,7 @@ export function WelcomePage() {
         </div>
 
         {step === 1 && <Welcome />}
-        {step === 2 && <ConnectPrinter active={active} />}
+        {step === 2 && <ConnectPrinter active={active} onAdded={() => next.current?.focus()} />}
         {step === 3 && active && <ChooseRoll view={active} />}
 
         <div className="flex shrink-0 gap-2.5 pt-2">
@@ -88,6 +95,7 @@ export function WelcomePage() {
             </Button>
           )}
           <Button
+            ref={next}
             className="h-13 min-w-0 flex-1 rounded-xl text-base"
             onClick={isLast ? finish : () => setStep(step + 1)}
           >
@@ -149,12 +157,19 @@ function StepHeading({ title, children }: { title: string; children: ReactNode }
   )
 }
 
-function ConnectPrinter({ active }: { active: PrinterView | null }) {
+function ConnectPrinter(props: {
+  active: PrinterView | null
+  /** The button that had the focus is gone. */
+  onAdded: () => void
+}) {
+  const { active, onAdded } = props
   // Adding another one is possible, but rarely what somebody wants here.
   const [isAdding, setIsAdding] = useState(active === null)
+  const [announcement, setAnnouncement] = useState('')
   return (
     <div className="flex flex-1 flex-col gap-5 pt-6">
       <StepHeading title={m.onboarding_printer_title()}>{m.onboarding_printer_body()}</StepHeading>
+      <output className="sr-only">{announcement}</output>
       {active && !isAdding ? (
         <>
           <div className="flex items-center gap-3 rounded-xl border-[1.5px] border-primary p-3.5">
@@ -162,7 +177,7 @@ function ConnectPrinter({ active }: { active: PrinterView | null }) {
               <PrinterIcon className="size-5" strokeWidth={1.75} aria-hidden />
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-[15px] font-medium">{active.printer.name}</span>
+              <span className="text-[15px] font-medium break-words">{active.printer.name}</span>
               <span className="text-[13px] text-muted-foreground">
                 {active.isSystem
                   ? m.printers_state_system()
@@ -182,7 +197,17 @@ function ConnectPrinter({ active }: { active: PrinterView | null }) {
         </>
       ) : (
         <>
-          <AddPrinterPanel onAdded={() => setIsAdding(false)} />
+          <AddPrinterPanel
+            onAdded={({ name, transport }) => {
+              setIsAdding(false)
+              setAnnouncement(
+                transport === 'system'
+                  ? m.onboarding_added({ name })
+                  : m.onboarding_connected({ name }),
+              )
+              onAdded()
+            }}
+          />
           <p className="text-[13px] leading-normal text-muted-foreground">
             {m.onboarding_printer_skip_hint()}
           </p>

@@ -4,10 +4,13 @@ import { PageHeader } from '@/components/layout/page-header'
 import { PageMessage } from '@/components/layout/page-message'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { AddPrinterDialog } from './add-printer-dialog'
 import { PrinterCard, PrinterRow } from './printer-card'
+import { TaskDock } from './print-notices'
 import { PrinterSettingsDialog } from './printer-settings-dialog'
+import { touchTargets } from './touch'
 import { usePrinters } from './use-printers'
 import { VirtualPrinterPanel } from './virtual-printer-panel'
 
@@ -20,7 +23,7 @@ export function PrintersPage() {
   const virtual = printers.find((view) => view.printer.transport === 'virtual')
 
   return (
-    <div className="flex flex-col gap-5.5">
+    <div className={cn('flex flex-col gap-5.5', touchTargets)}>
       <div className="flex items-center gap-4">
         <div className="flex-1">
           <PageHeader title={m.nav_printers()} />
@@ -93,6 +96,8 @@ export function PrintersPage() {
           {m.printers_add()}
         </Button>
       )}
+
+      <TaskDock />
 
       {virtual && <VirtualPrinterPanel view={virtual} />}
 

@@ -20,7 +20,7 @@ import { connectPrinter, printTestLabel } from './printer-actions'
 import { StateDot } from './printer-status'
 import type { Roll } from './rolls'
 import { connections } from './session'
-import { formatTimeAgo, getErrorText, getTransportName } from './texts'
+import { formatTimeAgo, getErrorText, getProblemText, getTransportName } from './texts'
 import { type PrinterView, usePrintTask } from './use-printers'
 
 export const transportIcons: Record<SavedPrinter['transport'], LucideIcon> = {
@@ -39,7 +39,7 @@ function getShortSize(roll: Roll, units: UnitSystem): string {
 
 /** A connected printer. */
 export function PrinterCard({ view, onOpen }: { view: PrinterView; onOpen: () => void }) {
-  const { printer, driver, isSystem, status, loaded } = view
+  const { printer, driver, isSystem, status, loaded, problem } = view
   const { settings } = useSettings()
   const task = usePrintTask()
   const isPrinting = task?.result === null && task.spec.printer.id === printer.id
@@ -66,26 +66,38 @@ export function PrinterCard({ view, onOpen }: { view: PrinterView; onOpen: () =>
           <PrinterIcon className="size-5" strokeWidth={1.75} aria-hidden />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 className="flex items-center gap-2 text-base font-semibold">
-            <span className="truncate">{printer.name}</span>
+          <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base font-semibold">
+            <span className="min-w-0 break-words">{printer.name}</span>
             {printer.isDefault && <Badge variant="secondary">{m.printers_default()}</Badge>}
           </h3>
-          <p className="flex items-center gap-1.5 text-[13px] text-green-700 dark:text-green-400">
-            <StateDot state="connected" />
-            {isSystem
-              ? m.printers_state_system()
-              : printer.transport === 'virtual'
-                ? m.printers_state_connected()
-                : m.printers_connected_via({ transport: getTransportName(printer.transport) })}
+          <p
+            className={cn(
+              'flex items-center gap-1.5 text-[13px]',
+              problem ? 'text-amber-700 dark:text-amber-400' : 'text-green-700 dark:text-green-400',
+            )}
+          >
+            <StateDot state="connected" problem={problem} />
+            {problem
+              ? getProblemText(problem)
+              : isSystem
+                ? m.printers_state_system()
+                : printer.transport === 'virtual'
+                  ? m.printers_state_connected()
+                  : m.printers_connected_via({ transport: getTransportName(printer.transport) })}
           </p>
         </div>
         <SettingsButton name={printer.name} onOpen={onOpen} />
       </div>
       <dl className="grid auto-cols-fr grid-flow-col gap-2">
         {stats.map(({ name, value }) => (
-          <div key={name} className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-muted p-2.5">
+          <div
+            key={name}
+            className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-muted p-2.5 max-[360px]:px-1.5"
+          >
             <dt className="text-xs text-muted-foreground">{name}</dt>
-            <dd className="truncate text-[15px] font-semibold tabular-nums">{value}</dd>
+            <dd className="text-sm leading-snug max-[360px]:text-[13px] font-semibold break-words tabular-nums">
+              {value}
+            </dd>
           </div>
         ))}
       </dl>
@@ -113,6 +125,11 @@ export function PrinterCard({ view, onOpen }: { view: PrinterView; onOpen: () =>
   )
 }
 
+function getLastUsedText(time: number): string {
+  const timeAgo = formatTimeAgo(time)
+  return timeAgo ? m.printers_last_used({ time: timeAgo }) : m.printers_last_used_now()
+}
+
 /** A saved printer that is not connected. */
 export function PrinterRow({ view, onOpen }: { view: PrinterView; onOpen: () => void }) {
   const { printer, driver, state, lost, error } = view
@@ -126,18 +143,18 @@ export function PrinterRow({ view, onOpen }: { view: PrinterView; onOpen: () => 
         ? m.printers_state_lost()
         : printer.lastConnectedAt === null
           ? m.printers_state_disconnected()
-          : m.printers_last_used({ time: formatTimeAgo(printer.lastConnectedAt) })
+          : getLastUsedText(printer.lastConnectedAt)
   const kind =
     printer.transport === 'usb' || printer.transport === 'bluetooth' ? printer.transport : null
   return (
     <li className="flex flex-col justify-center gap-3 md:rounded-2xl md:border md:p-4">
-      <div className="flex min-h-14 items-center gap-3">
+      <div className="flex min-h-14 flex-wrap items-center gap-3">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
           <Icon className="size-5" strokeWidth={1.75} aria-hidden />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 className="flex items-center gap-2 text-[15px] font-medium">
-            <span className="truncate">{printer.name}</span>
+          <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-medium">
+            <span className="min-w-0 break-words">{printer.name}</span>
             {printer.isDefault && <Badge variant="secondary">{m.printers_default()}</Badge>}
           </h3>
           <p className={cn('text-[13px] text-muted-foreground', lost && 'text-destructive')}>

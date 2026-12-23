@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
+import type { PauseReason } from '@/lib/printing'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
+import { getProblemText } from './texts'
 import { usePrinters } from './use-printers'
 
 export interface PrinterStatusProps {
@@ -24,32 +26,46 @@ export function PrinterStatus({ className }: PrinterStatusProps) {
       </Link>
     )
   }
-  const { printer, state, status, isSystem } = active
-  const stateText = isSystem
-    ? m.printers_state_system()
-    : state === 'connected'
-      ? m.printers_state_connected()
-      : state === 'connecting'
-        ? m.printers_state_connecting()
-        : m.printers_state_disconnected()
+  const { printer, state, status, isSystem, problem } = active
+  const stateText = problem
+    ? getProblemText(problem)
+    : isSystem
+      ? m.printers_state_system()
+      : state === 'connected'
+        ? m.printers_state_connected()
+        : state === 'connecting'
+          ? m.printers_state_connecting()
+          : m.printers_state_disconnected()
   const battery = state === 'connected' ? status.batteryPercent : undefined
   return (
     <Link to="/printers" className={chip} title={stateText}>
-      <StateDot state={state} />
+      <StateDot state={state} problem={problem} />
       <span className="truncate">{printer.name}</span>
-      <span className="sr-only">{stateText}</span>
-      {battery !== undefined && <span className="text-muted-foreground">· {battery}%</span>}
+      {problem ? (
+        <span className="shrink-0 text-amber-700 dark:text-amber-400">· {stateText}</span>
+      ) : (
+        <span className="sr-only">{stateText}</span>
+      )}
+      {battery !== undefined && !problem && (
+        <span className="text-muted-foreground">· {battery}%</span>
+      )}
     </Link>
   )
 }
 
-export function StateDot({ state }: { state: 'disconnected' | 'connecting' | 'connected' }) {
+export function StateDot({
+  state,
+  problem,
+}: {
+  state: 'disconnected' | 'connecting' | 'connected'
+  problem?: PauseReason | null
+}) {
   return (
     <span
       aria-hidden
       className={cn(
         'size-2 shrink-0 rounded-full bg-border-strong',
-        state === 'connected' && 'bg-success',
+        state === 'connected' && (problem ? 'bg-amber-500' : 'bg-success'),
         state === 'connecting' && 'animate-pulse bg-amber-500',
       )}
     />

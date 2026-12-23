@@ -25,10 +25,12 @@ import {
 import { getMediaTypeName, getShapeName } from '@/lib/label/names'
 import type { DriverCapabilities } from '@/lib/printing'
 import { useSettings } from '@/lib/use-settings'
+import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { fitsPrinter, type Roll } from './rolls'
 import { MediaTypeSelect } from './media-type-select'
+import { touchTargets } from './touch'
 
 interface CustomRollDialogProps {
   open: boolean
@@ -42,7 +44,7 @@ export function CustomRollDialog({ open, onOpenChange, ...props }: CustomRollDia
   const { settings } = useSettings()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+      <DialogContent className={cn(touchTargets, 'sm:max-w-sm')} showCloseButton={false}>
         <CustomRollForm {...props} units={settings.units} onDone={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>

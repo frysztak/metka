@@ -94,15 +94,23 @@ export function RollSelect({ id, loaded, capabilities, onChange, label }: RollSe
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false} className="max-h-80">
           <SelectGroup>
-            <SelectItem value={NONE}>{emptyText}</SelectItem>
-            <SelectItem value={CUSTOM}>{m.print_roll_custom()}</SelectItem>
+            <SelectItem value={NONE} className="pointer-coarse:min-h-11">
+              {emptyText}
+            </SelectItem>
+            <SelectItem value={CUSTOM} className="pointer-coarse:min-h-11">
+              {m.print_roll_custom()}
+            </SelectItem>
           </SelectGroup>
           {groups.map((group) => (
             <SelectGroup key={group.name ?? ''}>
               <SelectSeparator />
               {group.name && <SelectLabel>{group.name}</SelectLabel>}
               {group.rolls.map((value) => (
-                <SelectItem key={getRollKey(value)} value={getRollKey(value)}>
+                <SelectItem
+                  key={getRollKey(value)}
+                  value={getRollKey(value)}
+                  className="pointer-coarse:min-h-11"
+                >
                   {getRollName(value, units)}
                 </SelectItem>
               ))}

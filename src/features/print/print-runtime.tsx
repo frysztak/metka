@@ -4,6 +4,7 @@ import { useSettings } from '@/lib/use-settings'
 import { BatteryNotice, DoneNotice, PrintTaskCard } from './print-notices'
 import { connections } from './session'
 import type { PrintTask } from './tasks'
+import { toastClassName, Unobtrusive } from './unobtrusive'
 import { usePrinters, usePrintTask } from './use-printers'
 
 const DONE_MS = 6000
@@ -21,21 +22,20 @@ export function PrintRuntime() {
   return null
 }
 
-/** Connects to the default printer when the app opens, if the browser allows it without a click. */
+/** Connects to the printer used last when the app opens, if the browser allows it without a click. */
 function useReconnect() {
   const { settings, isLoaded } = useSettings()
-  const { printers, isLoaded: arePrintersLoaded } = usePrinters()
+  const { active: view, isLoaded: arePrintersLoaded } = usePrinters()
   const isDone = useRef(false)
   useEffect(() => {
     if (isDone.current || !isLoaded || !arePrintersLoaded) return
     isDone.current = true
-    const view = printers.find(({ printer }) => printer.isDefault)
     if (!settings.reconnectToLastPrinter || !view || view.isSystem) return
     if (view.state !== 'disconnected') return
     connections
       .connect(view.printer, { silent: true, signal: AbortSignal.timeout(SILENT_CONNECT_MS) })
       .catch(() => undefined)
-  }, [isLoaded, arePrintersLoaded, printers, settings.reconnectToLastPrinter])
+  }, [isLoaded, arePrintersLoaded, view, settings.reconnectToLastPrinter])
 }
 
 type Phase = 'open' | 'done' | 'cancelled' | null
@@ -63,11 +63,19 @@ function useTaskToasts() {
   useEffect(() => {
     if (phase !== 'open') return
     // Sonner only measures a toast again when it gets new content.
-    toast.custom(() => <PrintTaskCard key={card} />, {
-      id: `print-${id}`,
-      duration: Infinity,
-      dismissible: false,
-    })
+    toast.custom(
+      () => (
+        <Unobtrusive hasDock>
+          <PrintTaskCard key={card} />
+        </Unobtrusive>
+      ),
+      {
+        className: toastClassName,
+        id: `print-${id}`,
+        duration: Infinity,
+        dismissible: false,
+      },
+    )
   }, [id, phase, card])
 
   useEffect(() => {
@@ -81,10 +89,18 @@ function useTaskToasts() {
     const finished = latest.current
     if (!finished || (phase !== 'done' && phase !== 'cancelled')) return
     const toastId = `print-${id}-result`
-    toast.custom(() => <DoneNotice task={finished} onClose={() => toast.dismiss(toastId)} />, {
-      id: toastId,
-      duration: DONE_MS,
-    })
+    toast.custom(
+      () => (
+        <Unobtrusive>
+          <DoneNotice task={finished} onClose={() => toast.dismiss(toastId)} />
+        </Unobtrusive>
+      ),
+      {
+        className: toastClassName,
+        id: toastId,
+        duration: DONE_MS,
+      },
+    )
     // Makes room for the next task, and for the buttons of the print dialog.
     return () => {
       toast.dismiss(toastId)
@@ -94,10 +110,18 @@ function useTaskToasts() {
   useEffect(() => {
     const percent = latest.current?.batteryPercent
     if (!hasLowBattery || percent === null || percent === undefined) return
-    toast.custom(() => <BatteryNotice percent={percent} />, {
-      id: `print-${id}-battery`,
-      duration: BATTERY_MS,
-    })
+    toast.custom(
+      () => (
+        <Unobtrusive>
+          <BatteryNotice percent={percent} />
+        </Unobtrusive>
+      ),
+      {
+        className: toastClassName,
+        id: `print-${id}-battery`,
+        duration: BATTERY_MS,
+      },
+    )
   }, [id, hasLowBattery])
 
   useEffect(() => {

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   BluetoothIcon,
   CheckIcon,
+  CircleHelpIcon,
   FlaskConicalIcon,
   type LucideIcon,
   PrinterIcon,
@@ -22,12 +23,16 @@ import {
   requestUsbPrinter,
   withAbort,
 } from '@/lib/printing'
+import { useSettings } from '@/lib/use-settings'
+import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { isSameDevice, type SavedPrinter } from './connections'
 import { InfoBox } from './info-box'
-import { ModelPicker } from './model-picker'
+import { useFocusOnMount } from './initial-focus'
+import { isUnknownDevice, ModelPicker } from './model-picker'
 import { addSystemPrinter, connections, driverRegistry } from './session'
-import { getErrorText, getUnsupportedText } from './texts'
+import { getErrorText, getRollName, getUnsupportedText } from './texts'
+import { touchArea } from './touch'
 import { type PrinterView, usePrinters } from './use-printers'
 
 type Kind = DiscoveredPrinter['kind']
@@ -98,6 +103,9 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
   const [known, setKnown] = useState<{ device: DiscoveredPrinter; printer: SavedPrinter } | null>(
     null,
   )
+  /** Chosen devices no driver was made for. They stay in the list, so the user sees what became of them. */
+  const [unknown, setUnknown] = useState<readonly DiscoveredPrinter[]>([])
+  const root = useRef<HTMLDivElement>(null)
   const attempt = useRef<AbortController | null>(null)
   useEffect(() => () => attempt.current?.abort(), [])
   const { printers } = usePrinters()
@@ -126,6 +134,8 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
   const addNew = async ({ device, separate }: NewDevice, signal: AbortSignal) => {
     const [best] = device.matches
     if (!device.certain || !best) {
+      if (isUnknownDevice(device))
+        setUnknown((list) => [...list.filter(({ id }) => id !== device.id), device])
       setUnidentified({ device, separate })
       return null
     }
@@ -162,6 +172,16 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
     void run('model', (signal) => connections.add(device, model, { signal, separate }))
   }
 
+  /** From one of the steps below to the list; the button that had the focus is gone. */
+  const goBack = () => {
+    setUnidentified(null)
+    setKnown(null)
+    setError(null)
+    requestAnimationFrame(() =>
+      root.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus(),
+    )
+  }
+
   const errorText = error ? getErrorText(error, kind) : null
   const cancelRow = busy !== null && busy !== 'system' && busy !== 'virtual' && (
     <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
@@ -183,10 +203,7 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
           device={unidentified.device}
           isBusy={busy !== null}
           error={errorText}
-          onBack={() => {
-            setUnidentified(null)
-            setError(null)
-          }}
+          onBack={goBack}
           onSubmit={addModel}
         />
         {cancelRow}
@@ -198,7 +215,7 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
     return (
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <h3 className="text-[15px] font-semibold">{m.printers_known_title()}</h3>
+          <StepTitle>{m.printers_known_title()}</StepTitle>
           <p className="text-[13px] leading-normal text-muted-foreground">
             {m.printers_known_body({
               device: device.name || m.printers_model_unnamed(),
@@ -212,10 +229,7 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
             variant="ghost"
             className="max-md:h-11 md:-ml-2.5"
             disabled={busy !== null}
-            onClick={() => {
-              setKnown(null)
-              setError(null)
-            }}
+            onClick={goBack}
           >
             {m.printers_back()}
           </Button>
@@ -246,8 +260,17 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
     )
   }
 
+  const tabs = [
+    {
+      value: 'bluetooth',
+      name: 'Bluetooth',
+      unsupported: getUnsupportedText('bluetooth', support),
+    },
+    { value: 'usb', name: 'USB', unsupported: getUnsupportedText('usb', support) },
+    { value: 'system', name: m.printers_tab_system(), unsupported: null },
+  ] as const
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={root} className="flex flex-col gap-4">
       <Tabs
         value={tab}
         onValueChange={(value: Tab) => {
@@ -260,15 +283,17 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
           aria-label={m.printers_add_connection()}
           className="grid h-9.5! w-full grid-cols-3 rounded-md max-md:h-11!"
         >
-          <TabsTrigger value="bluetooth" className="rounded-sm text-[13px]">
-            Bluetooth
-          </TabsTrigger>
-          <TabsTrigger value="usb" className="rounded-sm text-[13px]">
-            USB
-          </TabsTrigger>
-          <TabsTrigger value="system" className="rounded-sm text-[13px]">
-            {m.printers_tab_system()}
-          </TabsTrigger>
+          {tabs.map(({ value, name, unsupported }) => (
+            <TabsTrigger
+              key={value}
+              value={value}
+              // Without a button to start with, another tab is the way to go.
+              data-autofocus={value === tab && unsupported ? '' : undefined}
+              className="rounded-sm text-[13px]"
+            >
+              {name}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
         {(['bluetooth', 'usb'] as const).map((value) => (
@@ -278,7 +303,10 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
               unsupported={getUnsupportedText(value, support)}
               busy={busy}
               printers={printers.filter(({ printer }) => printer.transport === value)}
-              devices={permitted.filter((device) => device.kind === value)}
+              devices={[
+                ...permitted,
+                ...unknown.filter((device) => permitted.every(({ id }) => id !== device.id)),
+              ].filter((device) => device.kind === value)}
               onChoose={() => void choose(false)}
               onChooseAll={() => void choose(true)}
               onConnect={(printer) =>
@@ -300,6 +328,7 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
           </p>
           <div>
             <Button
+              data-autofocus
               className="px-3.5 max-md:h-11"
               disabled={busy !== null}
               onClick={() =>
@@ -320,7 +349,10 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
           {m.printers_browsers_before()}{' '}
           <button
             type="button"
-            className="font-semibold underline-offset-2 hover:underline focus-visible:underline"
+            className={cn(
+              touchArea,
+              'font-semibold underline-offset-2 hover:underline focus-visible:underline',
+            )}
             onClick={() => setTab('system')}
           >
             {m.printers_tab_system()}
@@ -334,7 +366,7 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
         <button
           type="button"
           disabled={busy !== null}
-          className="font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline disabled:opacity-50 max-md:py-2"
+          className={cn(touchArea, link)}
           onClick={() =>
             void run('virtual', () => connections.addVirtual(m.printers_transport_virtual()))
           }
@@ -343,6 +375,18 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
         </button>
       </div>
     </div>
+  )
+}
+
+const link =
+  'font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline disabled:opacity-50'
+
+function StepTitle({ children }: { children: ReactNode }) {
+  const ref = useFocusOnMount<HTMLHeadingElement>()
+  return (
+    <h3 ref={ref} tabIndex={-1} className="text-[15px] font-semibold outline-none">
+      {children}
+    </h3>
   )
 }
 
@@ -358,20 +402,32 @@ function DeviceTab(props: {
   onConnectDevice: (device: DiscoveredPrinter) => void
 }) {
   const { kind, unsupported, busy, printers, devices } = props
+  const { settings } = useSettings()
   if (unsupported) return <InfoBox>{unsupported}</InfoBox>
   const newDevices = devices.filter(
     (device) => !printers.some(({ printer }) => isSameDevice(printer, device)),
   )
-  const connectButton = (key: string, onClick: () => void) => (
-    <Button size="sm" className="px-3 max-md:h-10" disabled={busy !== null} onClick={onClick}>
+  const connectButton = (key: string, onClick: () => void, isUnknown = false) => (
+    <Button
+      size="sm"
+      variant={isUnknown ? 'outline' : 'default'}
+      className="px-3 max-md:h-10"
+      disabled={busy !== null}
+      onClick={onClick}
+    >
       {busy === key && <BusyIcon />}
-      {m.printers_connect()}
+      {isUnknown ? m.printers_model_choose() : m.printers_connect()}
     </Button>
   )
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-[13px] text-muted-foreground">
-        <Button className="px-3.5 max-md:h-11" disabled={busy !== null} onClick={props.onChoose}>
+        <Button
+          data-autofocus
+          className="px-3.5 max-md:h-11"
+          disabled={busy !== null}
+          onClick={props.onChoose}
+        >
           {busy === 'choose' ? (
             <BusyIcon />
           ) : kind === 'usb' ? (
@@ -385,22 +441,21 @@ function DeviceTab(props: {
       </div>
       {printers.length + newDevices.length > 0 && (
         <ul className="overflow-hidden rounded-lg border">
-          {newDevices.map((device) => (
-            <DeviceRow
-              key={device.id}
-              icon={PrinterIcon}
-              name={(device.certain && device.matches[0]?.driver.name) || device.name || device.id}
-              detail={kind === 'usb' ? m.printers_plugged_in() : m.printers_paired_before()}
-            >
-              {connectButton(device.id, () => props.onConnectDevice(device))}
-            </DeviceRow>
-          ))}
-          {printers.map(({ printer, state }) => (
+          {printers.map(({ printer, state, loaded }) => (
             <DeviceRow
               key={printer.id}
               icon={PrinterIcon}
               name={printer.name}
-              detail={m.printers_already_added()}
+              detail={
+                state === 'connected'
+                  ? m.printers_already_added()
+                  : [
+                      m.printers_paired_before(),
+                      loaded.roll && getRollName(loaded.roll, settings.units),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+              }
             >
               {state === 'connected' ? (
                 <span className="flex items-center gap-1 text-[13px] text-green-700 dark:text-green-400">
@@ -412,6 +467,30 @@ function DeviceTab(props: {
               )}
             </DeviceRow>
           ))}
+          {newDevices.map((device) => {
+            const isUnknown = isUnknownDevice(device)
+            return (
+              <DeviceRow
+                key={device.id}
+                icon={isUnknown ? CircleHelpIcon : PrinterIcon}
+                isMuted={isUnknown}
+                name={
+                  (device.certain && device.matches[0]?.driver.name) ||
+                  device.name ||
+                  m.printers_model_unnamed()
+                }
+                detail={
+                  isUnknown
+                    ? m.printers_not_supported()
+                    : kind === 'usb'
+                      ? m.printers_plugged_in()
+                      : m.printers_allowed_before()
+                }
+              >
+                {connectButton(device.id, () => props.onConnectDevice(device), isUnknown)}
+              </DeviceRow>
+            )
+          })}
         </ul>
       )}
       {kind === 'bluetooth' && (
@@ -420,7 +499,7 @@ function DeviceTab(props: {
           <button
             type="button"
             disabled={busy !== null}
-            className="font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline disabled:opacity-50"
+            className={cn(touchArea, link)}
             onClick={props.onChooseAll}
           >
             {m.printers_show_all()}
@@ -435,16 +514,21 @@ function DeviceRow(props: {
   icon: LucideIcon
   name: string
   detail: string
+  isMuted?: boolean
   children?: ReactNode
 }) {
-  const { icon: Icon, name, detail, children } = props
+  const { icon: Icon, name, detail, isMuted, children } = props
   return (
     <li className="flex items-center gap-3 border-b px-3.5 py-3 last:border-b-0">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted">
-        <Icon className="size-4" strokeWidth={1.75} aria-hidden />
+        <Icon
+          className={cn('size-4', isMuted && 'text-muted-foreground')}
+          strokeWidth={1.75}
+          aria-hidden
+        />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm font-medium">{name}</span>
+        <span className="text-sm font-medium break-words">{name}</span>
         <span className="text-xs text-muted-foreground">{detail}</span>
       </span>
       {children}

@@ -7,6 +7,7 @@ import type { DiscoveredPrinter, DriverConfig, PrinterDriver } from '@/lib/print
 import { m } from '@/paraglide/messages'
 import { DriverConfigFields } from './driver-config-fields'
 import { InfoBox } from './info-box'
+import { useFocusOnMount } from './initial-focus'
 import { driverRegistry } from './session'
 import { getVerificationText } from './texts'
 
@@ -22,6 +23,10 @@ export function getModelGroups(kind: DiscoveredPrinter['kind'] | null) {
   }))
 }
 
+/** Whether nothing about a device tells that a driver was made for it. */
+export const isUnknownDevice = ({ matches }: DiscoveredPrinter) =>
+  matches.every((match) => match.confidence === 'generic')
+
 /** Asks which model a device is. Most printers only tell their serial number. */
 export function ModelPicker(props: {
   device: DiscoveredPrinter
@@ -36,7 +41,7 @@ export function ModelPicker(props: {
   const [config, setConfig] = useState<DriverConfig>({})
   const groups = getModelGroups(device.kind)
   const driver = groups.flatMap((group) => group.drivers).find((item) => item.id === driverId)
-  const isUnknown = device.matches.every((match) => match.confidence === 'generic')
+  const heading = useFocusOnMount<HTMLHeadingElement>()
   const name = device.name || m.printers_model_unnamed()
 
   const submit = (event: FormEvent) => {
@@ -48,11 +53,18 @@ export function ModelPicker(props: {
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h3 id={`${id}-title`} className="text-base font-semibold">
+        <h3
+          ref={heading}
+          id={`${id}-title`}
+          tabIndex={-1}
+          className="text-base font-semibold outline-none"
+        >
           {m.printers_model_title()}
         </h3>
         <p className="text-[13px] leading-normal text-muted-foreground">
-          {isUnknown ? m.printers_model_unknown({ name }) : m.printers_model_body({ name })}
+          {isUnknownDevice(device)
+            ? m.printers_model_unknown({ name })
+            : m.printers_model_body({ name })}
         </p>
       </div>
       <RadioGroup

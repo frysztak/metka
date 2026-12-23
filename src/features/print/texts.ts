@@ -6,6 +6,7 @@ import {
   type HeadAlignment,
   isPrintError,
   type MediaType,
+  type PauseReason,
   type PrintErrorCode,
   type PrintSpeed,
   type Verification,
@@ -43,6 +44,8 @@ const verificationTexts: Record<Verification, () => string> = {
   unverified: m.printers_verification_unverified,
 }
 
+export const getProblemText = (problem: PauseReason) =>
+  problem === 'cover-open' ? m.printers_sim_cover_open() : m.printers_sim_paper_out()
 export const getSpeedName = (speed: PrintSpeed) => speedNames[speed]()
 export const getAlignmentName = (alignment: HeadAlignment) => alignmentNames[alignment]()
 export const getTransportName = (transport: SavedPrinter['transport']) =>
@@ -108,12 +111,12 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['minute', 60_000],
 ]
 
-/** `3 days ago` */
-export function formatTimeAgo(time: number, now = Date.now()): string {
+/** `3 days ago`, or `null` within the last minute. */
+export function formatTimeAgo(time: number, now = Date.now()): string | null {
   const format = new Intl.RelativeTimeFormat(getLocale(), { numeric: 'auto' })
   for (const [unit, length] of UNITS) {
     const count = Math.floor((now - time) / length)
     if (count >= 1) return format.format(-count, unit)
   }
-  return format.format(0, 'minute')
+  return null
 }

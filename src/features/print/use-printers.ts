@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
-import type { PrinterDriver, PrinterStatus, PrintError } from '@/lib/printing'
+import type { PauseReason, PrinterDriver, PrinterStatus, PrintError } from '@/lib/printing'
 import { trpc } from '@/lib/trpc'
-import { OFFLINE_LINK, type SavedPrinter } from './connections'
+import { OFFLINE_LINK, type PrinterLink, type SavedPrinter } from './connections'
 import { getLoadedRoll, type LoadedRoll } from './rolls'
 import { connections, printTasks } from './session'
 
@@ -18,6 +18,29 @@ export interface PrinterView {
   status: PrinterStatus
   error: PrintError | null
   loaded: LoadedRoll
+  /** Why it cannot print although it is connected. */
+  problem: PauseReason | null
+}
+
+/** What the running task waits for, as a string because the task itself changes all the time. */
+function getPause(): string | null {
+  const task = printTasks.getSnapshot()
+  if (!task || task.result || !task.job?.pauseReason) return null
+  return `${task.job.pauseReason} ${task.spec.printer.id}`
+}
+
+function getProblem(
+  { id, ignoreStatus }: SavedPrinter,
+  { state, status }: PrinterLink,
+  driver: PrinterDriver | null,
+  pause: string | null,
+): PauseReason | null {
+  if (state !== 'connected') return null
+  const isCoverOpen = status.coverOpen && driver?.capabilities.reports.coverVerified
+  if (pause === `cover-open ${id}` || (isCoverOpen && !ignoreStatus)) return 'cover-open'
+  return pause === `out-of-labels ${id}` || (status.paperOut && !ignoreStatus)
+    ? 'out-of-labels'
+    : null
 }
 
 export function usePrintTask() {
@@ -31,16 +54,19 @@ export function usePrinters() {
     connections.getSnapshot,
     connections.getSnapshot,
   )
+  const pause = useSyncExternalStore(printTasks.subscribe, getPause, getPause)
   const printers = (query.data ?? []).map((printer): PrinterView => {
     const link = links.get(printer.id) ?? OFFLINE_LINK
     const isSystem = printer.transport === 'system'
+    const driver = connections.getDriver(printer)
     return {
       ...link,
       printer,
-      driver: connections.getDriver(printer),
+      driver,
       isSystem,
       state: isSystem ? 'connected' : link.state,
       loaded: getLoadedRoll(printer.roll, link.state === 'connected' ? link.status : {}),
+      problem: getProblem(printer, link, driver, pause),
     }
   })
   const active =

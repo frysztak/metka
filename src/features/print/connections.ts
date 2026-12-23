@@ -32,7 +32,10 @@ export interface PrinterLink {
 export interface ConnectionsSnapshot {
   /** By id of the saved printer. */
   links: ReadonlyMap<string, PrinterLink>
-  /** Chosen since the page was opened; before that, the default printer is the active one. */
+  /**
+   * Used or chosen last in this browser. Not on the server, because another device may well have another
+   * printer within reach. The default printer is only for browsers that have not used any.
+   */
   selectedId: string | null
 }
 
@@ -47,6 +50,8 @@ export interface ConnectionsOptions {
     options: BluetoothChooserOptions,
   ) => Promise<DiscoveredPrinter>
   virtualTransport?: VirtualTransport
+  /** Where the printer used last in this browser is remembered. */
+  memory?: { load: () => string | null; save: (id: string | null) => void }
   /** How long connecting may take, not counting the chooser. */
   connectTimeoutMs?: number
 }
@@ -132,6 +137,7 @@ export class PrinterConnections {
   constructor(options: ConnectionsOptions) {
     this.#options = options
     this.virtualTransport = options.virtualTransport ?? new VirtualTransport()
+    this.#snapshot = { links: new Map(), selectedId: options.memory?.load() ?? null }
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -154,8 +160,9 @@ export class PrinterConnections {
     }
   }
 
-  /** Makes a printer the one the app prints to, until the page is closed. */
+  /** Makes a printer the one the app prints to, also after opening the app again. */
   select(id: string): void {
+    this.#options.memory?.save(id)
     this.#update({ selectedId: id })
   }
 
@@ -287,6 +294,8 @@ export class PrinterConnections {
     const transport = device?.createTransport(driver) ?? this.virtualTransport
     await known?.connection.disconnect()
     const connection = new PrinterConnection(transport, driver)
+    // Another connection, but the same printer.
+    connection.openPage = known?.connection.openPage ?? null
     return this.#adopt(printer, { connection, device })
   }
 
@@ -383,7 +392,9 @@ export class PrinterConnections {
     const entry = this.#entries.get(id)
     this.#entries.delete(id)
     this.#errors.delete(id)
-    this.#update(this.#snapshot.selectedId === id ? { selectedId: null } : {})
+    const wasSelected = this.#snapshot.selectedId === id
+    if (wasSelected) this.#options.memory?.save(null)
+    this.#update(wasSelected ? { selectedId: null } : {})
     await entry?.connection.disconnect()
   }
 
