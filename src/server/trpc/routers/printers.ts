@@ -2,23 +2,23 @@ import { desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { createId } from '@/lib/id'
 import { labelDefinitionSchema, nameSchema } from '@/lib/label'
-import { printers, printSpeeds, transportKinds } from '@/server/db/schema'
+import { headAlignments, printers, printSpeeds, transportKinds } from '@/server/db/schema'
 import { notFound, orNotFound } from '../errors'
 import { publicProcedure, router } from '../init'
 import { byId, idSchema } from '../inputs'
 
 const usbId = z.int().min(0).max(0xffff)
 
+const driverIdSchema = z.string().min(1).max(100)
+const driverConfigSchema = z.object({
+  headWidthDots: z.int().min(1).max(10_000).optional(),
+  dpi: z.int().min(50).max(2400).optional(),
+})
+
 /** What identifies the device and how to talk to it. Omitted properties keep their value. */
 const deviceInput = z.object({
-  driverId: z.string().min(1).max(100).nullable(),
-  driverConfig: z
-    .object({
-      headWidthDots: z.int().min(1).max(10_000).optional(),
-      dpi: z.int().min(50).max(2400).optional(),
-    })
-    .nullable()
-    .optional(),
+  driverId: driverIdSchema.nullable(),
+  driverConfig: driverConfigSchema.nullable().optional(),
   transport: z.enum(transportKinds),
   name: nameSchema,
   deviceName: z.string().max(200).nullable().optional(),
@@ -30,12 +30,16 @@ const deviceInput = z.object({
 
 /** Omitted properties keep their value. */
 const settingsInput = z.object({
+  /** The model, when the user corrects it. */
+  driverId: driverIdSchema.optional(),
+  driverConfig: driverConfigSchema.nullable().optional(),
   roll: labelDefinitionSchema
     .pick({ shape: true, width: true, height: true, mediaType: true })
     .nullable()
     .optional(),
   density: z.int().min(0).max(1000).nullable().optional(),
   speed: z.enum(printSpeeds).nullable().optional(),
+  headAlignment: z.enum(headAlignments).nullable().optional(),
   offsetXMm: z.number().min(-100).max(100).nullable().optional(),
 })
 
@@ -57,6 +61,8 @@ function findPrinter(saved: readonly Printer[], device: Device): Printer | undef
         printer.usbSerialNumber === (device.usbSerialNumber ?? null),
     )
   }
+  // There is only one simulated printer.
+  if (device.transport === 'virtual') return candidates[0]
   if (device.transport === 'system') {
     return candidates.find((printer) => printer.name === device.name)
   }
@@ -156,7 +162,7 @@ export const printersRouter = router({
     }),
   ),
 
-  /** Remembers roll, density, speed and offset. Omitted ones stay, `null` resets to the default. */
+  /** Remembers model, roll and print settings. Omitted ones stay, `null` resets to the default. */
   updateSettings: publicProcedure
     .input(byId.extend(settingsInput.shape))
     .mutation(({ ctx, input: { id, ...values } }) => {

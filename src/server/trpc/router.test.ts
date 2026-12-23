@@ -214,6 +214,27 @@ describe('printers', () => {
     await expect(c.id).toBe(a.id)
   })
 
+  test('remembers a corrected model and the position of the roll', async () => {
+    const { caller } = setup()
+    const { id } = await caller.printers.upsert({ ...m220, bluetoothId: 'a' })
+    await caller.printers.updateSettings({ id, headAlignment: 'right', offsetXMm: -1.5 })
+    const changed = await caller.printers.updateSettings({ id, driverId: 'phomemo-m110' })
+    await expect(changed).toMatchObject({
+      driverId: 'phomemo-m110',
+      headAlignment: 'right',
+      offsetXMm: -1.5,
+      bluetoothIds: ['a'],
+    })
+  })
+
+  test('there is only one virtual printer', async () => {
+    const { caller } = setup()
+    const input = { driverId: 'virtual', transport: 'virtual', name: 'Virtual printer' } as const
+    const first = await caller.printers.upsert(input)
+    await caller.printers.rename({ id: first.id, name: 'Test' })
+    await expect(await caller.printers.upsert(input)).toMatchObject({ id: first.id, name: 'Test' })
+  })
+
   test('there is always exactly one default', async () => {
     const { caller } = setup()
     const a = await caller.printers.upsert({ ...m220, bluetoothId: 'a' })
