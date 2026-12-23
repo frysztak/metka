@@ -28,11 +28,11 @@ export {
   phomemoM421,
 } from './drivers/phomemo-m'
 export { phomemoM02, phomemoM02Pro, phomemoM02S, phomemoT02 } from './drivers/phomemo-m02'
-export type { DeviceIdentity, DriverMatch } from './drivers/registry'
+export type { BluetoothChooserOptions, DeviceIdentity, DriverMatch } from './drivers/registry'
 export { createDefaultRegistry, DriverRegistry } from './drivers/registry'
 export { virtualPrinter } from './drivers/virtual'
 export type { PrintErrorCode, PrintErrorDetails } from './errors'
-export { isPrintError, PrintError } from './errors'
+export { isPrintError, PrintError, toPrintError } from './errors'
 export type {
   JobSnapshot,
   JobState,

@@ -1,0 +1,1 @@
+ALTER TABLE `printers` ADD `head_alignment` text;

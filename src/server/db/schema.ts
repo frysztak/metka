@@ -47,8 +47,10 @@ export const labelSizes = sqliteTable('label_sizes', {
 /** Media loaded in a printer. */
 export type Roll = Pick<LabelDefinition, 'shape' | 'width' | 'height' | 'mediaType'>
 
-export const transportKinds = ['bluetooth', 'usb', 'system'] as const
+/** `system` prints through the browser's print dialog, `virtual` is the simulated printer. */
+export const transportKinds = ['bluetooth', 'usb', 'system', 'virtual'] as const
 export const printSpeeds = ['slow', 'normal', 'fast'] as const
+export const headAlignments = ['none', 'left', 'center', 'right'] as const
 
 export const printers = sqliteTable(
   'printers',
@@ -75,6 +77,8 @@ export const printers = sqliteTable(
     roll: text('roll', { mode: 'json' }).$type<Roll>(),
     density: integer('density'),
     speed: text('speed', { enum: printSpeeds }),
+    /** Where the roll sits under the print head. */
+    headAlignment: text('head_alignment', { enum: headAlignments }),
     offsetXMm: real('offset_x_mm'),
     isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
     createdAt: integer('created_at').notNull(),

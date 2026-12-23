@@ -23,5 +23,13 @@ export const migrations: readonly EmbeddedMigration[] = [
       "CREATE TABLE `printers` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`driver_id` text,\n\t`driver_config` text,\n\t`transport` text NOT NULL,\n\t`name` text NOT NULL,\n\t`device_name` text,\n\t`bluetooth_ids` text NOT NULL,\n\t`usb_vendor_id` integer,\n\t`usb_product_id` integer,\n\t`usb_serial_number` text,\n\t`roll` text,\n\t`density` integer,\n\t`speed` text,\n\t`offset_x_mm` real,\n\t`is_default` integer DEFAULT false NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`last_connected_at` integer\n);",
       "CREATE UNIQUE INDEX `printers_default_idx` ON `printers` (`is_default`) WHERE \"printers\".\"is_default\" = 1;"
     ]
+  },
+  {
+    "tag": "0002_printer_head_alignment",
+    "createdAt": 1798028545354,
+    "hash": "2ede8ebf20ba277940f6c3ca7dddd8f12c71ead96364bc3d2a2b797a453fbe8a",
+    "statements": [
+      "ALTER TABLE `printers` ADD `head_alignment` text;"
+    ]
   }
 ]

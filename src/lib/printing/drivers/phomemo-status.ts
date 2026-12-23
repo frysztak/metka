@@ -106,11 +106,10 @@ export function createPhomemoStatusParser(options: { virtualFrames?: boolean } =
       case FRAME.virtualLabel: {
         if (!options.virtualFrames) return null
         const [wLow = 0, wHigh = 0, hLow = 0, hHigh = 0] = payload
+        const widthMm = (wLow | (wHigh << 8)) / 10
+        const heightMm = (hLow | (hHigh << 8)) / 10
         return statusEvent({
-          loadedLabel: {
-            widthMm: (wLow | (wHigh << 8)) / 10,
-            heightMm: (hLow | (hHigh << 8)) / 10,
-          },
+          loadedLabel: widthMm > 0 && heightMm > 0 ? { widthMm, heightMm } : undefined,
         })
       }
       default:

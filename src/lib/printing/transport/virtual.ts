@@ -32,7 +32,6 @@ export class VirtualTransport extends BaseTransport {
   readonly deviceId = 'virtual'
   readonly deviceName: string
   protected readonly chunkSize = 1024
-  protected readonly chunkDelayMs: number
   protected readonly chunkWriteMs = 0
   readonly options: VirtualPrinterOptions
   /** What would have been printed, oldest first. */
@@ -46,7 +45,10 @@ export class VirtualTransport extends BaseTransport {
     super()
     this.options = { batteryPercent: 82, ...options }
     this.deviceName = options.name ?? 'Virtual printer'
-    this.chunkDelayMs = options.latencyMs ?? 0
+  }
+
+  protected get chunkDelayMs(): number {
+    return this.options.latencyMs ?? 0
   }
 
   get canReceive(): boolean {
@@ -68,15 +70,11 @@ export class VirtualTransport extends BaseTransport {
   }
 
   /** Changes the simulated state and reports it like a real printer would. */
-  simulate(
-    change: Pick<
-      VirtualPrinterOptions,
-      'batteryPercent' | 'paperOut' | 'coverOpen' | 'loadedLabel'
-    >,
-  ): void {
+  simulate(change: Omit<VirtualPrinterOptions, 'name' | 'responsive'>): void {
     Object.assign(this.options, change)
+    if ('loadedLabel' in change) this.#reportLoadedLabel()
     if (change.batteryPercent !== undefined) this.#answer(PHOMEMO_QUERY.battery)
-    if (change.paperOut !== undefined || change.loadedLabel) this.#answer(PHOMEMO_QUERY.paper)
+    if (change.paperOut !== undefined) this.#answer(PHOMEMO_QUERY.paper)
     if (change.coverOpen !== undefined) this.#answer(PHOMEMO_QUERY.cover)
     this.#confirmPages()
   }
@@ -134,17 +132,21 @@ export class VirtualTransport extends BaseTransport {
     for (; this.#unconfirmed > 0; this.#unconfirmed--) this.simulateData(0x1a, 0x0f, 0x0c)
   }
 
+  /** Zeros mean that the size is not known any more. */
+  #reportLoadedLabel(): void {
+    const { widthMm = 0, heightMm = 0 } = this.options.loadedLabel ?? {}
+    const width = Math.round(widthMm * 10)
+    const height = Math.round(heightMm * 10)
+    this.simulateData(0x1a, 0xfe, width & 0xff, width >> 8, height & 0xff, height >> 8)
+  }
+
   #answer(query: number): void {
-    const { batteryPercent = 0, paperOut = false, coverOpen = false, loadedLabel } = this.options
+    const { batteryPercent = 0, paperOut = false, coverOpen = false } = this.options
     if (query === PHOMEMO_QUERY.firmware) this.simulateData(0x1a, 0x07, 1, 0, 0)
     if (query === PHOMEMO_QUERY.battery) this.simulateData(0x1a, 0x04, batteryPercent)
     if (query === PHOMEMO_QUERY.cover) this.simulateData(0x1a, 0x05, coverOpen ? 0x99 : 0x98)
     if (query === PHOMEMO_QUERY.paper) {
-      if (loadedLabel) {
-        const width = Math.round(loadedLabel.widthMm * 10)
-        const height = Math.round(loadedLabel.heightMm * 10)
-        this.simulateData(0x1a, 0xfe, width & 0xff, width >> 8, height & 0xff, height >> 8)
-      }
+      if (this.options.loadedLabel) this.#reportLoadedLabel()
       this.simulateData(0x1a, 0x06, paperOut ? 0x88 : 0x89)
     }
   }

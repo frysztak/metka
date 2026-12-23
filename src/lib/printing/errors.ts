@@ -5,6 +5,8 @@ export type PrintErrorCode =
   | 'unsupported-browser'
   | 'insecure-context'
   | 'chooser-cancelled'
+  /** Another printer was chosen than the one to connect again. */
+  | 'different-device'
   | 'permission-denied'
   | 'connect-failed'
   | 'interface-busy'

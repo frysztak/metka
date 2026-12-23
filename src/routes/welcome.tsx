@@ -1,8 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { WelcomePage } from '@/features/onboarding/welcome-page'
 
 export const Route = createFileRoute('/welcome')({ component: WelcomePage })
-
-/** First-run onboarding: welcome, connect a printer, choose the loaded roll. Placeholder. */
-function WelcomePage() {
-  return null
-}
