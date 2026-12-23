@@ -736,7 +736,7 @@
   "editor_saved": "Saved",
   "editor_saving": "Saving…",
   "editor_save_as_new": "Save as a new label",
-  "editor_save_refused": "The server could not save the last changes. They are kept here until it works.",
+  "editor_save_refused": "The server did not accept the last changes. They are only kept on this page. Change something or try again.",
   "editor_server_unreachable": "The server is not responding. You can keep editing; changes are saved when it is back. Do not close this page.",
   "editor_nothing_selected": "Select an element to change it, or add a new one.",
   "editor_open_other": "Open another label",
@@ -878,5 +878,7 @@
   "printers_connect_cancel": "Cancel connecting",
   "editor_icons_people": "People, health and leisure",
   "editor_icons_nature": "Nature",
-  "editor_position_rotated": "X and Y are the edges of the rotated element. W and H are its size before rotation."
+  "editor_position_rotated": "X and Y are the edges of the rotated element. W and H are its size before rotation.",
+  "editor_server_unwritable": "The server cannot save anything right now. Check its disk space and file permissions. You can keep editing; changes are saved as soon as it works again. Do not close this page.",
+  "editor_server_error": "An error on the server prevented saving. It is tried again automatically. You can keep editing, but do not close this page."
 }

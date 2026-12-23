@@ -3,6 +3,8 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useBlocker, useNavigate } from '@tanstack/react-router'
 import { CheckIcon, CloudOffIcon, TriangleAlertIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { showMutationError } from '@/components/layout/server-connection'
+import { getServerState, type ServerState } from '@/components/layout/server-state'
 import { LabelCanvas } from '@/components/label-canvas'
 import {
   AlertDialog,
@@ -22,50 +24,61 @@ import { queryClient, trpc } from '@/lib/trpc'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { useDocument, useEditorContext } from './context'
-import { getRetryDelay, getSaveFailure } from './save-errors'
+import { getSaveFailure, type SaveFailure } from './save-errors'
+import { getSaveProblem, isTemporary, type SaveProblem, SaveRetry } from './save-retry'
 
 export type SaveState = AutosaveState<LabelDocument>
 
-/** How often to look for the server while it is away, and otherwise. */
-const CHECK_AWAY_MS = 4000
+/** How often to look for the server while something is wrong, and otherwise. */
+const CHECK_AGAIN_MS = 4000
 const CHECK_MS = 30_000
 
-/**
- * Whether the server answers. Looks more often while it does not, and saves what is waiting as soon
- * as it is back.
- */
-export function useServer(autosave: Autosave<LabelDocument>, state: SaveState): boolean {
-  const hasFailed = state.status === 'error' && getSaveFailure(state.error).kind === 'unreachable'
-  const failures = useRef(0)
-  const retryAt = useRef(0)
+export interface Saving {
+  server: ServerState
+  /** Why the last attempt failed. After temporary failures kept until something has been saved. */
+  failure: SaveFailure | null
+}
+
+/** Watches the server and saves what is waiting as soon as it works again. */
+export function useSaving(autosave: Autosave<LabelDocument>, state: SaveState): Saving {
+  const [seen, setSeen] = useState(state)
+  const [failure, setFailure] = useState<SaveFailure | null>(null)
+  if (state !== seen) {
+    setSeen(state)
+    if (state.status === 'error') setFailure(getSaveFailure(state.error))
+    // Otherwise the banner would vanish for a moment with every new attempt.
+    else if (state.status !== 'saving' || !isTemporary(failure)) setFailure(null)
+  }
+  const hasFailed = isTemporary(failure)
+  const [retry] = useState(() => new SaveRetry())
   const health = useQuery(
     trpc.health.queryOptions(undefined, {
       retry: false,
       staleTime: 0,
       refetchInterval: (query) =>
-        hasFailed || query.state.status === 'error' ? CHECK_AWAY_MS : CHECK_MS,
+        hasFailed || query.state.status === 'error' ? CHECK_AGAIN_MS : CHECK_MS,
+      // Somebody may wait for the server in another tab.
+      refetchIntervalInBackground: hasFailed,
     }),
   )
-  const isHealthy = health.isSuccess
-  const checkedAt = health.dataUpdatedAt
+  // The query forgets it while it tries again.
+  const [lastError, setLastError] = useState(health.error)
+  if (health.error && health.error !== lastError) setLastError(health.error)
+  const server = getServerState(health, lastError)
+  const { refetch, dataUpdatedAt: workedAt } = health
+
   useEffect(() => {
-    if (state.status === 'saved') failures.current = 0
-    if (state.status !== 'error') return
-    failures.current++
-    retryAt.current = Date.now() + getRetryDelay(failures.current)
-  }, [state])
+    if (state.status === 'saved') retry.saved()
+    if (state.status !== 'error' || !isTemporary(getSaveFailure(state.error))) return
+    retry.failed(Date.now())
+    // Tells at once whether the server is the problem.
+    void refetch()
+  }, [retry, state, refetch])
   useEffect(() => {
-    if (isHealthy) return
-    // It was away: once it is back, saving is worth a try at once.
-    failures.current = 0
-    retryAt.current = 0
-  }, [isHealthy])
-  useEffect(() => {
-    if (!hasFailed || !isHealthy || checkedAt === 0) return
-    const isWaiting = autosave.getState().status === 'error'
-    if (isWaiting && Date.now() >= retryAt.current) void autosave.retry()
-  }, [autosave, hasFailed, isHealthy, checkedAt])
-  return !health.isError && !(hasFailed && !isHealthy)
+    if (server !== 'ok') retry.serverFailed()
+    else if (state.status === 'error' && hasFailed && retry.isDue(workedAt)) void autosave.retry()
+  }, [autosave, retry, state, hasFailed, server, workedAt])
+  return { server, failure }
 }
 
 export function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
@@ -134,35 +147,44 @@ function Banner({ children, action }: { children: ReactNode; action?: ReactNode 
   )
 }
 
-interface SaveBannerProps {
+const problemTexts: Record<Exclude<SaveProblem, 'deleted'>, () => string> = {
+  unreachable: m.editor_server_unreachable,
+  unwritable: m.editor_server_unwritable,
+  'server-error': m.editor_server_error,
+  'too-large': m.editor_limit_size,
+  invalid: m.editor_save_refused,
+  refused: m.editor_save_refused,
+}
+
+interface SaveBannerProps extends Saving {
   state: SaveState
-  isReachable: boolean
   name: string
   onRetry: () => void
 }
 
-export function SaveBanner({ state, isReachable, name, onRetry }: SaveBannerProps) {
-  const failure = state.status === 'error' ? getSaveFailure(state.error) : null
-  if (failure?.kind === 'deleted') return <DeletedBanner name={name} />
-  if (!isReachable) return <Banner>{m.editor_server_unreachable()}</Banner>
-  if (!failure || failure.kind === 'unreachable') return null
-  if (failure.kind === 'invalid' && failure.elementId !== null) {
+export function SaveBanner({ state, server, failure, name, onRetry }: SaveBannerProps) {
+  const problem = getSaveProblem(state.status, failure, server)
+  if (problem === null) return null
+  if (problem === 'deleted') return <DeletedBanner name={name} />
+  if (failure?.kind === 'invalid' && failure.elementId !== null) {
     return <InvalidElementBanner id={failure.elementId} />
   }
   return (
     <Banner
       action={
-        <Button
-          variant="outline"
-          size="sm"
-          className="text-foreground max-lg:h-11"
-          onClick={onRetry}
-        >
-          {m.action_retry()}
-        </Button>
+        state.status !== 'saved' && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-foreground max-lg:h-11"
+            onClick={onRetry}
+          >
+            {m.action_retry()}
+          </Button>
+        )
       }
     >
-      {failure.kind === 'too-large' ? m.editor_limit_size() : m.editor_save_refused()}
+      {problemTexts[problem]()}
     </Banner>
   )
 }
@@ -196,6 +218,7 @@ function DeletedBanner({ name }: { name: string }) {
   const navigate = useNavigate()
   const create = useMutation(
     trpc.labels.create.mutationOptions({
+      onError: showMutationError,
       onSuccess: async (label) => {
         void queryClient.invalidateQueries(trpc.labels.list.pathFilter())
         await navigate({

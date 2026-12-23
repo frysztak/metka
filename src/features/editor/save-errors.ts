@@ -1,9 +1,7 @@
-/** What went wrong when saving, and when to try again. */
+/** What went wrong when saving. When to try again is in `save-retry.ts`. */
 import { TRPCClientError } from '@trpc/client'
 import { DocumentProblemError, ForeignAnswerError } from '@/lib/labels'
 
-const RETRY_MS = 4000
-const MAX_RETRY_MS = 60_000
 /** Timeout and "slow down": the same request can work later. */
 const TEMPORARY = [408, 429]
 
@@ -22,8 +20,10 @@ export function isNotFound(error: unknown): boolean {
 }
 
 export type SaveFailure =
-  /** No connection, or a proxy that cannot reach the server: worth trying again. */
+  /** No connection, or a proxy that cannot reach the server. Temporary. */
   | { kind: 'unreachable' }
+  /** The server ran into an error of its own, e.g. a full disk. Temporary; not about the label. */
+  | { kind: 'server-error' }
   | { kind: 'deleted' }
   | { kind: 'too-large' }
   | { kind: 'invalid'; elementId: string | null }
@@ -38,15 +38,11 @@ export function getSaveFailure(error: unknown): SaveFailure {
   if (isNotFound(error)) return { kind: 'deleted' }
   const status = getForeignStatus(error)
   if (status === 413) return { kind: 'too-large' }
-  if (getData(error)) return { kind: 'refused' }
+  const data = getData(error)
+  if (data) {
+    const code = 'httpStatus' in data ? Number(data.httpStatus) : 0
+    return { kind: code >= 500 || TEMPORARY.includes(code) ? 'server-error' : 'refused' }
+  }
   const isRefused = status !== null && status >= 400 && status < 500 && !TEMPORARY.includes(status)
   return { kind: isRefused ? 'refused' : 'unreachable' }
-}
-
-/**
- * Pause before saving again after a number of failures in a row while the server seemed to work. The
- * first time only its next sign of life is waited for. Every attempt sends the whole label.
- */
-export function getRetryDelay(failures: number): number {
-  return failures <= 1 ? 0 : Math.min(RETRY_MS * 2 ** (failures - 1), MAX_RETRY_MS)
 }

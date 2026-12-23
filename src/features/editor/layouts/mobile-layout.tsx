@@ -117,7 +117,7 @@ export function MobileLayout(props: MobileLayoutProps) {
         <MoreElements onClose={close} />
       </BottomSheet>
       <BottomSheet isOpen={sheet === 'label'} onClose={close} title={m.editor_label()}>
-        <LabelSheet label={props.label} isReachable={props.isReachable} onClose={close} />
+        <LabelSheet label={props.label} canSave={props.canSave} onClose={close} />
       </BottomSheet>
     </div>
   )
@@ -438,7 +438,7 @@ function MoreElements({ onClose }: { onClose: () => void }) {
 }
 
 /** What the header and the side panels offer on desktop. */
-function LabelSheet(props: Pick<HeaderProps, 'label' | 'isReachable'> & { onClose: () => void }) {
+function LabelSheet(props: Pick<HeaderProps, 'label' | 'canSave'> & { onClose: () => void }) {
   const { store, openDialog } = useEditorContext()
   const showGrid = useEditor((state) => state.showGrid)
   const isPreview = useEditor((state) => state.preview)
@@ -454,7 +454,7 @@ function LabelSheet(props: Pick<HeaderProps, 'label' | 'isReachable'> & { onClos
         <NameInput
           id={nameId}
           name={props.label.name}
-          disabled={!props.isReachable}
+          disabled={!props.canSave}
           onDone={(name) => name && rename.mutate({ id: props.label.id, name })}
           className="h-11 rounded-lg px-3 font-normal"
         />

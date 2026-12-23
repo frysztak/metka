@@ -758,7 +758,7 @@
   "editor_saved": "Zapisano",
   "editor_saving": "Zapisywanie…",
   "editor_save_as_new": "Zapisz jako nową etykietę",
-  "editor_save_refused": "Serwer nie mógł zapisać ostatnich zmian. Pozostaną tutaj, dopóki się to nie uda.",
+  "editor_save_refused": "Serwer nie przyjął ostatnich zmian. Są tylko na tej stronie. Zmień coś lub spróbuj ponownie.",
   "editor_server_unreachable": "Serwer nie odpowiada. Możesz dalej edytować, zmiany zapiszą się po jego powrocie. Nie zamykaj tej strony.",
   "editor_nothing_selected": "Zaznacz element, aby go zmienić, lub dodaj nowy.",
   "editor_open_other": "Otwórz inną etykietę",
@@ -902,5 +902,7 @@
   "printers_connect_cancel": "Przerwij łączenie",
   "editor_icons_people": "Ludzie, zdrowie i wypoczynek",
   "editor_icons_nature": "Przyroda",
-  "editor_position_rotated": "X i Y to krawędzie obróconego elementu. S i W to jego wymiary przed obrotem."
+  "editor_position_rotated": "X i Y to krawędzie obróconego elementu. S i W to jego wymiary przed obrotem.",
+  "editor_server_unwritable": "Serwer nie może teraz niczego zapisać. Sprawdź wolne miejsce na jego dysku i uprawnienia do plików. Możesz dalej edytować, zmiany zapiszą się, gdy tylko znów będzie to możliwe. Nie zamykaj tej strony.",
+  "editor_server_error": "Zapis nie udał się z powodu błędu serwera. Kolejne próby nastąpią automatycznie. Możesz dalej edytować, ale nie zamykaj tej strony."
 }
