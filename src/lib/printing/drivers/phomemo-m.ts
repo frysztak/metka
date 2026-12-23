@@ -10,7 +10,12 @@ import type {
   Verification,
 } from '../types'
 import { bytes, DENSITY_SCALE, encodeRaster, ESC, nativeDensity, printMs, US } from './commands'
-import { createPhomemoStatusParser, PHOMEMO_BLE, PHOMEMO_STATUS_QUERIES } from './phomemo-status'
+import {
+  createPhomemoStatusParser,
+  PHOMEMO_BLE,
+  PHOMEMO_COPY_DELAY_MS,
+  PHOMEMO_STATUS_QUERIES,
+} from './phomemo-status'
 
 /*
  * Phomemo M110 / M120 / M220 / M221 / M421.
@@ -77,6 +82,9 @@ interface MModel {
   headAlignment: HeadAlignment
   verification: Verification
   usb?: readonly UsbMatcher[]
+  /** On the 1-10 scale. */
+  defaultDensity?: number
+  safeLengthMm?: number
 }
 
 /*
@@ -88,20 +96,31 @@ const SHARED_USB: UsbMatcher = { vendorId: 0x0483, productId: 0x5740, confidence
 
 function createMDriver(spec: MModel): PrinterDriver {
   const models = [spec.model, ...(spec.aliases ?? [])]
+  const density = {
+    ...DENSITY_SCALE,
+    default: spec.defaultDensity ?? DENSITY_SCALE.default,
+  }
   const capabilities: DriverCapabilities = {
     dpi: 203,
     headWidthDots: spec.headWidthDots,
     mediaWidthMm: spec.mediaWidthMm,
-    // UNVERIFIED: phomemo-tools issue 35 reports an M220 that stops printing beyond 100 mm over USB.
     mediaLengthMm: { min: 10, max: 300 },
+    safeLengthMm: spec.safeLengthMm,
     mediaTypes: ['gap', 'continuous', 'black-mark'],
-    density: DENSITY_SCALE,
+    density,
     speeds: ['slow', 'normal', 'fast'],
     defaultSpeed: 'normal',
     headAlignment: spec.headAlignment,
     rotation: 0,
     // UNVERIFIED on this family; see phomemo-status.ts. There is no safe way to ask for the label size.
-    reports: { battery: true, paper: true, cover: true, labelSize: false, completion: true },
+    reports: {
+      battery: true,
+      paper: true,
+      cover: true,
+      coverVerified: false,
+      labelSize: false,
+      completion: true,
+    },
   }
   return {
     id: `phomemo-${spec.model.toLowerCase()}`,
@@ -126,9 +145,14 @@ function createMDriver(spec: MModel): PrinterDriver {
     ble: PHOMEMO_BLE,
     // USB has back pressure; phomemo-tools writes to it without any pacing.
     usb: { chunkSize: 1024, chunkDelayMs: 0 },
-    encode: encodeMFamily,
+    encode: ({ bitmap, settings }) =>
+      encodeMFamily({
+        bitmap,
+        settings: { ...settings, density: settings.density ?? density.default },
+      }),
     statusQueries: PHOMEMO_STATUS_QUERIES,
     createStatusParser: () => createPhomemoStatusParser(),
+    copyDelayMs: PHOMEMO_COPY_DELAY_MS,
     estimatePrintMs: (bitmap, settings) =>
       printMs(bitmap, 203, M_MM_PER_SECOND, settings.speed ?? 'normal'),
   }
@@ -147,6 +171,13 @@ export const phomemoM220: PrinterDriver = createMDriver({
    */
   headAlignment: 'center',
   verification: 'protocol-reference',
+  // Native 6 of 15. The CUPS filter's 10 at speed 5 is "MUCH too bold" on an M220 (phomemo-tools
+  // issue 53), and our normal speed heats every line for longer than that. Too pale is easy to see
+  // and to correct; too dark smears barcodes and strains the head.
+  defaultDensity: 4,
+  // An M220 owner only gets blank feed beyond 100 mm (phomemo-tools issue 35); another one measured at
+  // most 1200 lines, 150 mm, per GS v 0 (issue 13).
+  safeLengthMm: 100,
 })
 
 export const phomemoM221: PrinterDriver = createMDriver({

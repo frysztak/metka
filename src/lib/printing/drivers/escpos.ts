@@ -1,5 +1,6 @@
 import { dotsToMm } from '../bitmap'
 import { PrintError } from '../errors'
+import { DRIVER_CONFIG_LIMITS } from '../limits'
 import type { BleProfile, DriverConfig, EncodedSegment, PrinterDriver } from '../types'
 import { bleUuid } from '../util'
 import { bytes, encodeRaster, ESC, printMs } from './commands'
@@ -16,6 +17,9 @@ const GENERIC_PROFILES: readonly BleProfile[] = [
 
 export const GENERIC_ESCPOS_DEFAULTS = { headWidthDots: 384, dpi: 203 } as const
 
+const isWithin = (value: number, { min, max }: { min: number; max: number }) =>
+  value >= min && value <= max
+
 /**
  * Fallback for unknown printers: standard ESC/POS raster graphics (`GS v 0`), nothing vendor-specific.
  * The printer's state is unknown, so the end of a page is estimated.
@@ -27,9 +31,8 @@ export function createGenericEscPosDriver(config: DriverConfig = {}): PrinterDri
   } = config
   if (
     !Number.isInteger(headWidthDots) ||
-    headWidthDots < 8 ||
-    headWidthDots > 4096 ||
-    !(dpi >= 100 && dpi <= 1200)
+    !isWithin(headWidthDots, DRIVER_CONFIG_LIMITS.headWidthDots) ||
+    !isWithin(dpi, DRIVER_CONFIG_LIMITS.dpi)
   ) {
     throw new PrintError(
       'invalid-job',
@@ -53,7 +56,14 @@ export function createGenericEscPosDriver(config: DriverConfig = {}): PrinterDri
       defaultSpeed: null,
       headAlignment: 'center',
       rotation: 0,
-      reports: { battery: false, paper: false, cover: false, labelSize: false, completion: false },
+      reports: {
+        battery: false,
+        paper: false,
+        cover: false,
+        coverVerified: false,
+        labelSize: false,
+        completion: false,
+      },
     },
     match: { names: [], usb: [{ classCode: 7, confidence: 'generic' }] },
     ble: { profiles: GENERIC_PROFILES, chunkSize: 128, chunkDelayMs: 20 },

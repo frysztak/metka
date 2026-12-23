@@ -13,6 +13,9 @@ export interface WebBluetoothOptions {
   chunkDelayMs?: number
 }
 
+const BUSY_ATTEMPTS = 5
+const BUSY_DELAY_MS = 20
+
 export class WebBluetoothTransport extends BaseTransport {
   readonly kind = 'bluetooth'
   readonly device: BluetoothDevice
@@ -26,6 +29,8 @@ export class WebBluetoothTransport extends BaseTransport {
   #writeCharacteristic: BluetoothRemoteGATTCharacteristic | null = null
   #notifyCharacteristic: BluetoothRemoteGATTCharacteristic | null = null
   #skipNotifications = false
+  /** After a write without response failed. */
+  #preferResponse = false
 
   constructor(device: BluetoothDevice, support: BleSupport, options: WebBluetoothOptions = {}) {
     super()
@@ -124,11 +129,25 @@ export class WebBluetoothTransport extends BaseTransport {
   protected async writeChunk(chunk: Uint8Array<ArrayBuffer>): Promise<void> {
     const characteristic = this.#writeCharacteristic
     if (!characteristic) throw new PrintError('disconnected', 'The printer is not connected')
+    const { write, writeWithoutResponse } = characteristic.properties
+    const isUnconfirmed = writeWithoutResponse && !(write && this.#preferResponse)
     try {
-      if (characteristic.properties.writeWithoutResponse)
-        await characteristic.writeValueWithoutResponse(chunk)
-      else await characteristic.writeValueWithResponse(chunk)
+      for (let attempt = 1; ; attempt++) {
+        try {
+          if (isUnconfirmed) await characteristic.writeValueWithoutResponse(chunk)
+          else await characteristic.writeValueWithResponse(chunk)
+          return
+        } catch (error) {
+          // Chrome refuses a write while another operation is pending; nothing was sent then.
+          if (attempt >= BUSY_ATTEMPTS || !/already in progress/i.test(errorMessage(error)))
+            throw error
+          await delay(BUSY_DELAY_MS)
+        }
+      }
     } catch (error) {
+      // This chunk may have arrived, so it must not be sent again: PrintJob completes the page
+      // with blank data. From then on the printer has to acknowledge what it gets.
+      this.#preferResponse = true
       if (!this.device.gatt?.connected) {
         this.handleLinkLost()
         throw new PrintError('disconnected', errorMessage(error), { cause: error })

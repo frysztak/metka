@@ -2,7 +2,12 @@ import type { Bitmap1 } from '../bitmap'
 import type { EncodedSegment, PrinterDriver } from '../types'
 import { bytes, DENSITY_SCALE, encodeRaster, ESC, nativeDensity, printMs, US } from './commands'
 import { M_MEDIA } from './phomemo-m'
-import { createPhomemoStatusParser, PHOMEMO_BLE, PHOMEMO_STATUS_QUERIES } from './phomemo-status'
+import {
+  createPhomemoStatusParser,
+  PHOMEMO_BLE,
+  PHOMEMO_COPY_DELAY_MS,
+  PHOMEMO_STATUS_QUERIES,
+} from './phomemo-status'
 
 /** phomymo printer.js printDSeries: distance from the head to the cutter, about 7 mm. */
 const CUTTER_ROWS = 56
@@ -40,7 +45,14 @@ export const phomemoD30: PrinterDriver = {
     headAlignment: 'none',
     // Clockwise as in phomymo. rastertopd30.py turns the other way; that only flips which end comes out first.
     rotation: 90,
-    reports: { battery: true, paper: true, cover: true, labelSize: false, completion: true },
+    reports: {
+      battery: true,
+      paper: true,
+      cover: true,
+      coverVerified: false,
+      labelSize: false,
+      completion: true,
+    },
   },
   match: { names: [{ prefix: 'D30', confidence: 'model' }], usb: [] },
   ble: PHOMEMO_BLE,
@@ -64,5 +76,6 @@ export const phomemoD30: PrinterDriver = {
   },
   statusQueries: PHOMEMO_STATUS_QUERIES,
   createStatusParser: () => createPhomemoStatusParser(),
+  copyDelayMs: PHOMEMO_COPY_DELAY_MS,
   estimatePrintMs: (bitmap) => printMs(bitmap, 203, { slow: 20, normal: 20, fast: 20 }, 'normal'),
 }

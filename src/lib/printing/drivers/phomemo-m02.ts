@@ -1,6 +1,11 @@
 import type { EncodedSegment, PrinterDriver, PrintSpeed, UsbMatcher } from '../types'
 import { bytes, encodeRaster, ESC, printMs, US } from './commands'
-import { createPhomemoStatusParser, PHOMEMO_BLE, PHOMEMO_STATUS_QUERIES } from './phomemo-status'
+import {
+  createPhomemoStatusParser,
+  PHOMEMO_BLE,
+  PHOMEMO_COPY_DELAY_MS,
+  PHOMEMO_STATUS_QUERIES,
+} from './phomemo-status'
 
 /*
  * Phomemo M02 / M02S / M02 Pro / T02: pocket printers for continuous 53 mm paper.
@@ -46,7 +51,15 @@ function createM02Driver(spec: M02Model): PrinterDriver {
       defaultSpeed: null,
       headAlignment: 'center',
       rotation: 0,
-      reports: { battery: true, paper: true, cover: true, labelSize: false, completion: true },
+      reports: {
+        battery: true,
+        paper: true,
+        cover: true,
+        // The meaning of the frames was observed on this model (s04/phomemo).
+        coverVerified: spec.id === 'phomemo-m02-pro',
+        labelSize: false,
+        completion: true,
+      },
     },
     match: {
       names: spec.namePrefixes.map((prefix) => ({ prefix, confidence: 'model' as const })),
@@ -62,6 +75,7 @@ function createM02Driver(spec: M02Model): PrinterDriver {
     },
     statusQueries: PHOMEMO_STATUS_QUERIES,
     createStatusParser: () => createPhomemoStatusParser(),
+    copyDelayMs: PHOMEMO_COPY_DELAY_MS,
     estimatePrintMs: (bitmap) => printMs(bitmap, spec.dpi, MM_PER_SECOND, 'normal'),
   }
 }

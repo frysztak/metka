@@ -14,10 +14,11 @@ export const virtualPrinter: PrinterDriver = {
   models: ['Virtual printer'],
   capabilities: {
     ...phomemoM220.capabilities,
-    reports: { ...phomemoM220.capabilities.reports, labelSize: true },
+    reports: { ...phomemoM220.capabilities.reports, labelSize: true, coverVerified: true },
   },
   match: { names: [], usb: [] },
   ble: null,
+  copyDelayMs: 0,
   usb: null,
   createStatusParser: () => createPhomemoStatusParser({ virtualFrames: true }),
 }

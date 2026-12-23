@@ -10,6 +10,8 @@ export interface DecodedParams {
   density?: number
   /** `1F 11 0A|0B|26` */
   mediaType?: MediaType
+  /** `GS | n` */
+  escPosDensity?: number
   /** Second parameter of `ESC 7` */
   heatTime?: number
   /** `ESC a n` */
@@ -112,6 +114,7 @@ export class PrintStreamDecoder {
     if (first === 0x1b && second === 0x40) this.#endPage(items)
     else if (first === 0x1b && second === 0x61) this.#params.justification = third
     else if (first === 0x1b && second === 0x37) this.#params.heatTime = fourth
+    else if (first === 0x1d && second === 0x7c) this.#params.escPosDensity = third
     else if (first === 0x1b && second === 0x4e && third === 0x0d) this.#params.speed = fourth
     else if (first === 0x1b && second === 0x4e && third === 0x04) this.#params.density = fourth
     else if (first === 0x1b && (second === 0x64 || second === 0x4a)) {

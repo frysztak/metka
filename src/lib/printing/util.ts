@@ -1,4 +1,5 @@
 import { PrintError } from './errors'
+import { startTimer } from './timer'
 import type { Bytes, Unsubscribe } from './types'
 
 export class Listeners<T> {
@@ -24,17 +25,18 @@ export function abortError(signal?: AbortSignal): PrintError {
   return new PrintError('aborted', 'Aborted', { cause: signal?.reason })
 }
 
+/** On time in a hidden page, too. */
 export function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(abortError(signal))
     const onAbort = () => {
-      clearTimeout(timer)
+      stop()
       reject(abortError(signal))
     }
-    const timer = setTimeout(() => {
+    const stop = startTimer(ms, () => {
       signal?.removeEventListener('abort', onAbort)
       resolve()
-    }, ms)
+    })
     signal?.addEventListener('abort', onAbort, { once: true })
   })
 }

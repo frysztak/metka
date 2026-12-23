@@ -27,6 +27,7 @@ export {
   phomemoM221,
   phomemoM421,
 } from './drivers/phomemo-m'
+export { phomemoM220Alternative } from './drivers/phomemo-m220-alternative'
 export { phomemoM02, phomemoM02Pro, phomemoM02S, phomemoT02 } from './drivers/phomemo-m02'
 export type { BluetoothChooserOptions, DeviceIdentity, DriverMatch } from './drivers/registry'
 export { createDefaultRegistry, DriverRegistry } from './drivers/registry'
@@ -44,6 +45,9 @@ export type {
   PrintWarning,
 } from './job'
 export { LOW_BATTERY_PERCENT } from './job'
+export { DRIVER_CONFIG_LIMITS, TUNING_LIMITS } from './limits'
+export { startTimer } from './timer'
+export { withAbort } from './util'
 export { createTestPattern } from './test-pattern'
 export type { PrintingSupport } from './transport/support'
 export {
@@ -57,6 +61,7 @@ export type {
   TransportKind,
   TransportState,
   TransportStateChange,
+  WriteOptions,
 } from './transport/transport'
 export { BaseTransport } from './transport/transport'
 export type { VirtualPrinterOptions } from './transport/virtual'

@@ -185,6 +185,53 @@ describe('WebBluetoothTransport', () => {
     expect(changes.at(-1)).toEqual({ state: 'disconnected', unexpected: false })
   })
 
+  test('after a failed write without response: never repeats the chunk, then asks for responses', async () => {
+    const { device, write } = phomemo()
+    write.properties.write = true
+    const transport = bluetooth(device)
+    await transport.connect()
+    write.onWrite = () => {
+      write.onWrite = () => undefined
+      throw failure()
+    }
+    const written: number[] = []
+    const onWritten = (byteCount: number) => written.push(byteCount)
+    await expect(transport.write(new Uint8Array(300), { onWritten })).rejects.toMatchObject({
+      code: 'write-failed',
+    })
+    expect(written).toEqual([])
+    expect(transport.state).toBe('connected')
+    const before = write.writes.length
+    await transport.write(new Uint8Array(200), { onWritten })
+    expect(written).toEqual([128, 72])
+    expect(write.writes.slice(before).map((item) => item.response)).toEqual([true, true])
+  })
+
+  test('a write refused because another operation is pending is tried again', async () => {
+    const { device, write } = phomemo()
+    const transport = bluetooth(device)
+    await transport.connect()
+    let refusals = 2
+    write.onWrite = () => {
+      if (refusals-- > 0)
+        throw new DOMException('GATT operation already in progress.', 'NetworkError')
+    }
+    await transport.write(Uint8Array.of(1))
+    expect(refusals).toBe(-1)
+  })
+
+  test('the pacing can be overridden', async () => {
+    const { device, write } = phomemo()
+    const transport = bluetooth(device)
+    await transport.connect()
+    transport.setPacing({ chunkSize: 100 })
+    await transport.write(new Uint8Array(250))
+    expect(write.writes.map((item) => item.data.length)).toEqual([100, 100, 50])
+    transport.setPacing(null)
+    await transport.write(new Uint8Array(128))
+    expect(write.writes).toHaveLength(4)
+  })
+
   test('abort stops between chunks', async () => {
     const { device, write } = phomemo()
     const transport = bluetooth(device)

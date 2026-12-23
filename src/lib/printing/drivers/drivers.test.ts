@@ -6,6 +6,7 @@ import { concatBytes } from '../util'
 import { createGenericEscPosDriver } from './escpos'
 import { phomemoD30 } from './phomemo-d30'
 import { phomemoM110, phomemoM220 } from './phomemo-m'
+import { phomemoM220Alternative } from './phomemo-m220-alternative'
 import { phomemoM02, phomemoT02 } from './phomemo-m02'
 import { createPhomemoStatusParser, PHOMEMO_STATUS_QUERIES } from './phomemo-status'
 import { createDefaultRegistry } from './registry'
@@ -37,8 +38,11 @@ function pattern(width: number, height: number) {
 describe('Phomemo M family', () => {
   // Expected bytes follow rastertopm110.py and section 5 of the phomemo-tools README.
   test("exact bytes with the reference filter's parameters", () => {
-    expect(hex(encode(phomemoM220, tiny(), { speed: 'fast', density: 10, mediaType: 'gap' }))).toBe(
-      '1b 4e 0d 05 1b 4e 04 0f 1f 11 0a 1d 76 30 00 02 00 02 00 ff 80 00 80 1f f0 05 00 1f f0 03 00',
+    // rastertopm110.py: speed 5, density 10, media 10. Native density 10 is about 6.8 here.
+    expect(
+      hex(encode(phomemoM220, tiny(), { speed: 'fast', density: 6.8, mediaType: 'gap' })),
+    ).toBe(
+      '1b 4e 0d 05 1b 4e 04 0a 1f 11 0a 1d 76 30 00 02 00 02 00 ff 80 00 80 1f f0 05 00 1f f0 03 00',
     )
   })
 
@@ -56,7 +60,7 @@ describe('Phomemo M family', () => {
     [10, 15],
     [99, 15],
     [-3, 1],
-    [undefined, 9],
+    [undefined, 6],
   ])('density %p', (density, native) => {
     expect(encode(phomemoM220, tiny(), { density })[7]).toBe(native)
   })
@@ -103,6 +107,42 @@ describe('Phomemo M family', () => {
     const right = prepareBitmap(label, phomemoM220.capabilities, { headAlignment: 'right' })
     expect(getDot(right, 256, 0)).toBe(true)
     expect(prepareBitmap(label, phomemoM110.capabilities).width).toBe(320)
+  })
+})
+
+describe('Phomemo M220, alternative commands', () => {
+  test('exact bytes and pauses of phomymo printBLE', () => {
+    const segments = [...phomemoM220Alternative.encode({ bitmap: tiny(), settings: {} })]
+    expect(segments.map(({ bytes, delayAfterMs }) => [hex(bytes), delayAfterMs])).toEqual([
+      ['1b 40', 100],
+      ['1b 37 07 8c 02', 30],
+      ['1d 7c 06', 50],
+      ['1d 76 30 00 02 00 02 00', undefined],
+      ['ff 80 00 80', undefined],
+      ['', 300],
+      ['1b 4a 20', 800],
+    ])
+  })
+
+  test.each([
+    [1, 40],
+    [8, 200],
+    [10, 200],
+  ])('density %p', (density, heatTime) => {
+    expect(encode(phomemoM220Alternative, tiny(), { density })[5]).toBe(heatTime)
+  })
+
+  test('can be decoded, and only chosen by hand', () => {
+    const bitmap = pattern(576, 300)
+    const { pages, unknownBytes } = decodePrintStream(encode(phomemoM220Alternative, bitmap))
+    expect(unknownBytes).toBe(0)
+    expect(pages).toHaveLength(1)
+    expect(pages[0]?.bitmap).toEqual(bitmap)
+    expect(pages[0]?.params).toMatchObject({ heatTime: 140, escPosDensity: 6 })
+    const registry = createDefaultRegistry()
+    expect(registry.get('phomemo-m220-alternative')).toBeDefined()
+    const matches = registry.match({ kind: 'bluetooth', name: 'M220' })
+    expect(matches.map((match) => match.driver.id)).not.toContain('phomemo-m220-alternative')
   })
 })
 
@@ -235,8 +275,20 @@ describe('Phomemo status', () => {
     ])
   })
 
-  test('ignores the unexplained second battery frame and simulator frames', () => {
-    expect(parse([0x1a, 0x04, 0xa1], [0x1a, 0xfe, 1, 0, 1, 0])).toEqual([])
+  test.each([
+    [0xa1, 10],
+    [0xa2, 5],
+    [0xa3, 3],
+    [0xa4, 0],
+  ])('battery step %p is %p percent', (step, batteryPercent) => {
+    expect(parse([0x1a, 0x04, step])).toEqual([{ type: 'status', status: { batteryPercent } }])
+  })
+
+  test('ignores a step right after a percentage, unknown steps and simulator frames', () => {
+    expect(parse([0x1a, 0x04, 0x55, 0x1a, 0x04, 0xa1])).toEqual([
+      { type: 'status', status: { batteryPercent: 85 } },
+    ])
+    expect(parse([0x1a, 0x04, 0xa5], [0x1a, 0xfe, 1, 0, 1, 0])).toEqual([])
   })
 
   test('no driver queries an opcode above 0x14, which can brick printers', () => {

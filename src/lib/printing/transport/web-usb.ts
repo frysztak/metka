@@ -1,6 +1,6 @@
 import { errorMessage, errorName, PrintError } from '../errors'
 import type { UsbSupport } from '../types'
-import { withAbort } from '../util'
+import { delay, withAbort } from '../util'
 import { BaseTransport } from './transport'
 
 const PRINTER_CLASS = 7
@@ -143,7 +143,7 @@ export class WebUsbTransport extends BaseTransport {
         if (data && data.byteLength > 0)
           this.emitData(new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice())
         // Some devices answer every poll with an empty packet; do not spin.
-        else await new Promise((resolve) => setTimeout(resolve, 100))
+        else await delay(100)
       }
     } catch {
       // see above

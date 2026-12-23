@@ -68,6 +68,13 @@ const PAYLOAD: Readonly<Record<number, number>> = {
   [FRAME.virtualLabel]: 4,
 }
 
+/** phomymo waits this long after a copy, also after the printer has reported it as printed (app.js). */
+export const PHOMEMO_COPY_DELAY_MS = 500
+
+/** Steps some printers send instead of a percentage when the battery is low: phomymo ble.js. */
+const COARSE_BATTERY: Readonly<Record<number, number>> = { 0xa1: 10, 0xa2: 5, 0xa3: 3, 0xa4: 0 }
+const SAME_ANSWER_MS = 1000
+
 function statusEvent(status: PrinterStatus): PrinterEvent {
   return { type: 'status', status }
 }
@@ -77,15 +84,28 @@ function statusEvent(status: PrinterStatus): PrinterEvent {
  *
  * Observed on an M02 Pro (s04/phomemo) and in agreement with kchromik/phomemo-t02-flutter:
  *   1A 03 A8/A9 temperature ok/too hot · 1A 05 98/99 cover closed/open · 1A 06 89/88 paper present/out
- *   1A 04 nn battery percent · 1A 07 a b c firmware · 1A 0B B8 job cancelled · 1A 0F 0C page printed
+ *   1A 04 nn battery percent, or a step from COARSE_BATTERY · 1A 07 a b c firmware · 1A 0B B8 job cancelled · 1A 0F 0C page printed
  *   01 nn flow-control credit · 02 nn 00 packet limit (both skipped: writes are paced by time)
  *
  * UNVERIFIED on the M220. phomymo reads the cover values the other way round (98 = open), hence
- * PrintJob.resume(), which lets the user override a wrong reading.
+ * `reports.coverVerified`: an open cover alone does not stop a job. PrintJob.resume() and
+ * `PrintRequest.ignoreStatus` override a wrong reading.
  */
 export function createPhomemoStatusParser(options: { virtualFrames?: boolean } = {}): StatusParser {
   let pending: number[] = []
   let serialPending = false
+  let exactBatteryAt = Number.NEGATIVE_INFINITY
+
+  const readBattery = (value: number): PrinterEvent | null => {
+    if (value <= 100) {
+      exactBatteryAt = Date.now()
+      return statusEvent({ batteryPercent: value })
+    }
+    const batteryPercent = COARSE_BATTERY[value]
+    // An M02 Pro at a normal level sends A1 right after its percentage (s04/phomemo).
+    if (batteryPercent === undefined || Date.now() - exactBatteryAt < SAME_ANSWER_MS) return null
+    return statusEvent({ batteryPercent })
+  }
 
   const readFrame = (type: number, payload: readonly number[]): PrinterEvent | null => {
     const value = payload[0] ?? 0
@@ -93,8 +113,7 @@ export function createPhomemoStatusParser(options: { virtualFrames?: boolean } =
       case FRAME.temperature:
         return value === 0xa8 || value === 0xa9 ? statusEvent({ overheated: value === 0xa9 }) : null
       case FRAME.battery:
-        // Values from 0xA1 are seen next to a normal percentage (s04) and mean something else.
-        return value <= 100 ? statusEvent({ batteryPercent: value }) : null
+        return readBattery(value)
       case FRAME.cover:
         return value === 0x98 || value === 0x99 ? statusEvent({ coverOpen: value === 0x99 }) : null
       case FRAME.paper:

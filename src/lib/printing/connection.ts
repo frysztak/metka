@@ -1,7 +1,13 @@
 import { PrintError, toPrintError } from './errors'
 import { PrintJob, type PrintRequest } from './job'
 import type { Transport, TransportState } from './transport/transport'
-import type { PrinterDriver, PrinterEvent, PrinterStatus, Unsubscribe } from './types'
+import type {
+  EncodedSegment,
+  PrinterDriver,
+  PrinterEvent,
+  PrinterStatus,
+  Unsubscribe,
+} from './types'
 import { delay, Listeners } from './util'
 
 /** Pause between status queries (phomymo ble.js queryAll waits 100 ms). */
@@ -17,6 +23,18 @@ export interface ConnectionSnapshot {
   job: PrintJob | null
 }
 
+/** A page whose image has been announced to the printer, but not been sent completely. */
+export interface OpenPage {
+  /**
+   * Image bytes the printer still takes, whatever they are. A chunk that failed counts as missing, so
+   * this may be too many, but never too few: zeros behind an image do nothing.
+   */
+  rasterLeft: number
+  /** What ends the page. */
+  finish: readonly EncodedSegment[]
+  printMs: number
+}
+
 /**
  * A printer the app is using: one transport, one driver and what the printer said about itself.
  * `subscribe` and `getSnapshot` fit React's `useSyncExternalStore`.
@@ -27,6 +45,9 @@ export class PrinterConnection {
   #snapshot: ConnectionSnapshot
   readonly #changes = new Listeners<void>()
   #refresh: Promise<void> | null = null
+  #coverReportWrong = false
+  /** @internal Left behind by a job that broke off; the next one completes it. Gone with the link. */
+  openPage: OpenPage | null = null
   readonly #events = new Listeners<PrinterEvent>()
 
   constructor(transport: Transport, driver: PrinterDriver) {
@@ -36,14 +57,18 @@ export class PrinterConnection {
     let parser = driver.createStatusParser()
     transport.onStateChange(({ state, unexpected }) => {
       if (state === 'connecting') parser = driver.createStatusParser()
+      if (state !== 'connected') this.openPage = null
       this.#update(
         state === 'connecting' ? { state, lost: false, status: {} } : { state, lost: unexpected },
       )
     })
     transport.onData((data) => {
       for (const event of parser?.push(data) ?? []) {
-        if (event.type === 'status')
-          this.#update({ status: { ...this.#snapshot.status, ...event.status } })
+        if (event.type === 'status') {
+          const status = { ...this.#snapshot.status, ...event.status }
+          if (this.#coverReportWrong) delete status.coverOpen
+          this.#update({ status })
+        }
         this.#events.emit(event)
       }
     })
@@ -70,10 +95,10 @@ export class PrinterConnection {
 
   /**
    * Asks the printer for its status; answers arrive as snapshot changes. Does nothing while a job
-   * runs, because the printer would take the query for image data.
+   * runs or after one broke off, because the printer would take the query for image data.
    */
   async refreshStatus(): Promise<void> {
-    if (this.isPrinting) return
+    if (this.isPrinting || this.openPage) return
     if (!this.#refresh) {
       this.#refresh = this.sendStatusQueries().finally(() => {
         this.#refresh = null
@@ -119,6 +144,13 @@ export class PrinterConnection {
   /** @internal */
   forgetBlockingStatus(): void {
     const { paperOut: _paperOut, coverOpen: _coverOpen, ...status } = this.#snapshot.status
+    this.#update({ status })
+  }
+
+  /** @internal A label came out although the cover was reported open: the driver misreads it. */
+  ignoreCoverReports(): void {
+    this.#coverReportWrong = true
+    const { coverOpen: _coverOpen, ...status } = this.#snapshot.status
     this.#update({ status })
   }
 

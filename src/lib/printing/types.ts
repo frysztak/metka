@@ -30,6 +30,8 @@ export interface DriverCapabilities {
   headWidthDots: number
   mediaWidthMm: { min: number; max: number }
   mediaLengthMm: { min: number; max: number }
+  /** Longer labels are possible, but users report failures. */
+  safeLengthMm?: number
   /** The first one is the default. */
   mediaTypes: readonly MediaType[]
   /** UI scale. `null` if the printer has no known density command. */
@@ -44,6 +46,11 @@ export interface DriverCapabilities {
     battery: boolean
     paper: boolean
     cover: boolean
+    /**
+     * Whether it is certain which value means "open". If not, a reported open cover is only a
+     * warning until the printer also fails to print.
+     */
+    coverVerified: boolean
     /** Whether the printer can tell the size of the loaded label. */
     labelSize: boolean
     /** Whether the printer announces that a page is physically finished. */
@@ -115,6 +122,12 @@ export interface BleSupport {
   chunkDelayMs: number
 }
 
+/** How fast data is handed over. Omitted values come from the driver. */
+export interface Pacing {
+  chunkSize?: number
+  chunkDelayMs?: number
+}
+
 export interface UsbSupport {
   chunkSize: number
   chunkDelayMs: number
@@ -163,6 +176,8 @@ export interface PrinterDriver {
   createStatusParser(): StatusParser | null
   /** Rough time to print one copy, excluding data transfer. */
   estimatePrintMs(bitmap: Bitmap1, settings: PrintSettings): number
+  /** Rest between a printed copy and the next one. Default 0. */
+  readonly copyDelayMs?: number
   /** Only on configurable drivers. */
   configure?(config: DriverConfig): PrinterDriver
 }

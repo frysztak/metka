@@ -1,5 +1,5 @@
 import { PrintError } from '../errors'
-import type { Unsubscribe } from '../types'
+import type { Pacing, Unsubscribe } from '../types'
 import { delay, Listeners } from '../util'
 
 export type TransportKind = 'bluetooth' | 'usb' | 'virtual'
@@ -9,6 +9,12 @@ export interface TransportStateChange {
   state: TransportState
   /** The link was lost, as opposed to closed by `disconnect()`. */
   unexpected: boolean
+}
+
+export interface WriteOptions {
+  signal?: AbortSignal
+  /** Called with the size of every piece the device has accepted. */
+  onWritten?: (byteCount: number) => void
 }
 
 /** A byte pipe to one particular device. Can be connected again after a disconnect. */
@@ -26,7 +32,9 @@ export interface Transport {
    * Resolves when everything is handed over to the device. Rejects with a PrintError:
    * `disconnected`, `aborted` or `write-failed`. Must not be called concurrently.
    */
-  write(data: Uint8Array, options?: { signal?: AbortSignal }): Promise<void>
+  write(data: Uint8Array, options?: WriteOptions): Promise<void>
+  /** Overrides the driver's pacing; `null` goes back to it. */
+  setPacing(pacing: Pacing | null): void
   /** Rough time `write` takes for this many bytes. */
   estimateTransferMs(byteCount: number): number
   onData(listener: (data: Uint8Array) => void): Unsubscribe
@@ -45,6 +53,7 @@ export abstract class BaseTransport implements Transport {
   protected abstract readonly chunkWriteMs: number
 
   #state: TransportState = 'disconnected'
+  #pacing: Pacing = {}
   readonly #data = new Listeners<Uint8Array>()
   readonly #changes = new Listeners<TransportStateChange>()
   /** Aborted when the link goes down, so pending waits end at once. */
@@ -84,18 +93,26 @@ export abstract class BaseTransport implements Transport {
     await this.close().catch(() => undefined)
   }
 
-  async write(data: Uint8Array, { signal }: { signal?: AbortSignal } = {}): Promise<void> {
-    for (let i = 0; i < data.length; i += this.chunkSize) {
+  setPacing(pacing: Pacing | null): void {
+    this.#pacing = pacing ?? {}
+  }
+
+  async write(data: Uint8Array, { signal, onWritten }: WriteOptions = {}): Promise<void> {
+    const { chunkSize = this.chunkSize, chunkDelayMs = this.chunkDelayMs } = this.#pacing
+    for (let i = 0; i < data.length; i += chunkSize) {
       this.assertConnected()
       if (signal?.aborted) throw new PrintError('aborted', 'Aborted', { cause: signal.reason })
       // slice() copies: Web Bluetooth and WebUSB send the view, but the caller may reuse its buffer.
-      await this.#race(this.writeChunk(new Uint8Array(data.slice(i, i + this.chunkSize))), signal)
-      if (this.chunkDelayMs > 0) await this.#race(delay(this.chunkDelayMs), signal)
+      const chunk = new Uint8Array(data.slice(i, i + chunkSize))
+      await this.#race(this.writeChunk(chunk), signal)
+      onWritten?.(chunk.length)
+      if (chunkDelayMs > 0) await this.#race(delay(chunkDelayMs), signal)
     }
   }
 
   estimateTransferMs(byteCount: number): number {
-    return Math.ceil(byteCount / this.chunkSize) * (this.chunkDelayMs + this.chunkWriteMs)
+    const { chunkSize = this.chunkSize, chunkDelayMs = this.chunkDelayMs } = this.#pacing
+    return Math.ceil(byteCount / chunkSize) * (chunkDelayMs + this.chunkWriteMs)
   }
 
   onData(listener: (data: Uint8Array) => void): Unsubscribe {

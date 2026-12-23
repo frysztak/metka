@@ -3,10 +3,12 @@ import { createBitmap, setDot } from './bitmap'
 import { PrinterConnection } from './connection'
 import { decodePrintStream } from './decoder'
 import { createGenericEscPosDriver } from './drivers/escpos'
+import { phomemoM220 } from './drivers/phomemo-m'
 import { phomemoM02 } from './drivers/phomemo-m02'
 import { virtualPrinter } from './drivers/virtual'
 import type { JobSnapshot, PrintJob, PrintRequest } from './job'
-import type { EncodedSegment, PrinterDriver } from './types'
+import { PrintError } from './errors'
+import type { Bytes, EncodedSegment, PrinterDriver } from './types'
 import { delay } from './util'
 import { type VirtualPrinterOptions, VirtualTransport } from './transport/virtual'
 
@@ -229,18 +231,22 @@ describe('out of labels and open cover', () => {
     expect((await job.done).outcome).toBe('completed')
   })
 
-  test('never sends a query inside image data', async () => {
-    const { transport, print } = await setUp({ latencyMs: 3 })
+  test('out of labels inside an image: completes it, then pauses and asks again', async () => {
+    const { transport, print } = await setUp({ latencyMs: 3, printMs: 20 })
     const job = print({ bitmap: label(200) })
+    const states = record(job)
     await until(() => job.getSnapshot().bytesSent > 3000)
     transport.simulate({ paperOut: true })
+    expect(job.getSnapshot().warnings).toEqual(['out-of-labels'])
     await until(() => job.getSnapshot().state === 'paused')
-    const before = transport.received.length
-    await delay(80)
-    expect(transport.received.length).toBeLessThanOrEqual(before + 1024)
-    transport.simulate({ paperOut: false })
-    expect((await job.done).outcome).toBe('completed')
     expect(transport.pages[0]?.bitmap.height).toBe(200)
+    expect(job.getSnapshot().warnings).toEqual([])
+    // Not reported, so only polling can notice it.
+    transport.options.paperOut = false
+    await until(() => job.getSnapshot().state !== 'paused')
+    expect((await job.done).outcome).toBe('completed')
+    expect(states.some(({ state }) => state === 'paused')).toBe(true)
+    expect(transport.pages).toHaveLength(1)
     expect(decodePrintStream(transport.received).unknownBytes).toBe(0)
   })
 
@@ -374,4 +380,147 @@ describe('label size', () => {
     const { print } = await setUp({ loadedLabel: { widthMm: 50, heightMm: 30 } })
     expect((await print({ label: size }).done).outcome).toBe('completed')
   })
+})
+
+/** Rejects one write as soon as `failAfter` bytes have been sent; the bytes may arrive all the same. */
+class FlakyTransport extends VirtualTransport {
+  failAfter = Number.POSITIVE_INFINITY
+  failures = 1
+  arrives = false
+
+  protected override async writeChunk(chunk: Bytes): Promise<void> {
+    if (this.received.length >= this.failAfter && this.failures > 0) {
+      this.failures--
+      if (this.arrives) await super.writeChunk(chunk)
+      throw new PrintError('write-failed', 'GATT operation failed for unknown reason.')
+    }
+    await super.writeChunk(chunk)
+  }
+}
+
+async function failInside(change: Partial<FlakyTransport>, driver: PrinterDriver = virtualPrinter) {
+  const transport = Object.assign(new FlakyTransport({ responsive: true }), change)
+  const connection = new PrinterConnection(transport, fast(driver))
+  await connection.connect()
+  const print = () => connection.print({ bitmap: label(200), timing })
+  const failed = await print().done
+  expect(failed).toMatchObject({ outcome: 'failed', error: { code: 'write-failed' } })
+  return { transport, connection, print }
+}
+
+describe('a write that fails inside a label', () => {
+  test.each([
+    [false, virtualPrinter],
+    [true, virtualPrinter],
+    [false, phomemoM02],
+    [true, phomemoM02],
+  ])(
+    'the next job completes the label blank first (chunk arrived: %p)',
+    async (arrives, driver) => {
+      const { transport, print } = await failInside({ failAfter: 5000, arrives }, driver)
+      expect(transport.pages).toHaveLength(0)
+      expect(await print().done).toMatchObject({ outcome: 'completed', completedCopies: 1 })
+      expect(transport.pages).toHaveLength(2)
+      expect(transport.pages[0]?.bitmap.data.subarray(-72)).toEqual(new Uint8Array(72))
+      const reference = new VirtualTransport()
+      const clean = new PrinterConnection(reference, fast(driver))
+      await clean.connect()
+      await clean.print({ bitmap: label(200), timing }).done
+      expect(transport.pages[1]?.bitmap).toEqual(reference.pages[0]?.bitmap as never)
+    },
+  )
+
+  test('a header that failed may have arrived', async () => {
+    // Two rounds of queries (24 bytes) and the settings (11) come before it.
+    const { transport, print } = await failInside({ failAfter: 35, arrives: true })
+    expect((await print().done).outcome).toBe('completed')
+    expect(transport.pages.map((page) => page.bitmap.height)).toEqual([200, 200])
+  })
+
+  test('status queries stay out of the open label', async () => {
+    const { transport, connection } = await failInside({ failAfter: 5000 })
+    const before = transport.received.length
+    await connection.refreshStatus()
+    expect(transport.received.length).toBe(before)
+  })
+
+  test('if that fails, too, the connection is closed', async () => {
+    const { transport, connection, print } = await failInside({ failAfter: 5000, failures: 2 })
+    expect(await print().done).toMatchObject({ outcome: 'failed', error: { code: 'disconnected' } })
+    expect(connection.getSnapshot().state).toBe('disconnected')
+    await connection.connect()
+    expect((await print().done).outcome).toBe('completed')
+    expect(transport.pages).toHaveLength(1)
+  })
+})
+
+describe('cancelling on a slow link', () => {
+  test('waits as long as data moves, however long the label', async () => {
+    // 200 rows take about 300 ms, several times the timeout.
+    const { transport, print } = await setUp({ latencyMs: 20 })
+    const job = print({ bitmap: label(200), timing: { ...timing, cancelTimeoutMs: 60 } })
+    await until(() => job.getSnapshot().bytesSent > 1000)
+    job.cancel()
+    expect((await job.done).outcome).toBe('cancelled')
+    expect(transport.pages).toHaveLength(1)
+    expect((await print().done).outcome).toBe('completed')
+    expect(transport.pages[1]?.bitmap.height).toBe(40)
+  })
+
+  test('a hard stop inside a label is repaired by the next job', async () => {
+    const { transport, print } = await setUp({ latencyMs: 80 })
+    const job = print({ bitmap: label(200), timing: { ...timing, cancelTimeoutMs: 30 } })
+    await until(() => job.getSnapshot().bytesSent > 1000)
+    job.cancel()
+    expect((await job.done).outcome).toBe('cancelled')
+    expect(transport.pages).toHaveLength(0)
+    transport.options.latencyMs = 0
+    expect((await print().done).outcome).toBe('completed')
+    expect(transport.pages.map((page) => page.bitmap.height)).toEqual([200, 40])
+  })
+})
+
+describe('unreliable status reports', () => {
+  test('an open cover is only a warning if the driver may misread it', async () => {
+    const { transport, connection, print } = await setUp({}, phomemoM220)
+    // What an M220 with a closed cover would send if phomymo is right.
+    const report = () => transport.simulateData(0x1a, 0x05, 0x99)
+    report()
+    const job = print({ copies: 2 })
+    const snapshots = record(job)
+    job.subscribe(() => {
+      if (connection.status.coverOpen === false) report()
+    })
+    expect(await job.done).toMatchObject({ outcome: 'completed', confirmed: true })
+    expect(snapshots.some(({ warnings }) => warnings.includes('cover-open'))).toBe(true)
+    expect(snapshots.some(({ state }) => state === 'paused')).toBe(false)
+    // The label came out, so the report was wrong.
+    report()
+    expect(connection.status.coverOpen).toBeUndefined()
+  })
+
+  test('it pauses the job once the printer does not print either', async () => {
+    const { transport, print } = await setUp({ coverOpen: true }, phomemoM220)
+    const job = print()
+    await until(() => job.getSnapshot().state === 'paused')
+    expect(job.getSnapshot().pauseReason).toBe('cover-open')
+    transport.simulate({ coverOpen: false })
+    expect((await job.done).outcome).toBe('completed')
+  })
+
+  test('ignoreStatus never pauses or warns', async () => {
+    const { print } = await setUp({ coverOpen: true, paperOut: true })
+    const job = print({ ignoreStatus: true })
+    const snapshots = record(job)
+    expect((await job.done).outcome).toBe('completed')
+    expect(snapshots.every((s) => s.state !== 'paused' && s.warnings.length === 0)).toBe(true)
+  })
+})
+
+test('rests between copies', async () => {
+  const { transport, print } = await setUp()
+  const times: number[] = []
+  transport.onPage(() => times.push(Date.now()))
+  await print({ copies: 2, copyDelayMs: 80 }).done
+  expect((times[1] ?? 0) - (times[0] ?? 0)).toBeGreaterThanOrEqual(75)
 })

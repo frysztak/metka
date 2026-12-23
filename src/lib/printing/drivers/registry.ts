@@ -2,6 +2,7 @@ import type { DriverConfig, MatchConfidence, PrinterDriver } from '../types'
 import { createGenericEscPosDriver } from './escpos'
 import { phomemoD30 } from './phomemo-d30'
 import { phomemoM110, phomemoM120, phomemoM220, phomemoM221, phomemoM421 } from './phomemo-m'
+import { phomemoM220Alternative } from './phomemo-m220-alternative'
 import { phomemoM02, phomemoM02Pro, phomemoM02S, phomemoT02 } from './phomemo-m02'
 import { virtualPrinter } from './virtual'
 
@@ -156,6 +157,7 @@ export function createDefaultRegistry(): DriverRegistry {
     phomemoM02Pro,
     phomemoT02,
     phomemoD30,
+    phomemoM220Alternative,
     createGenericEscPosDriver(),
     virtualPrinter,
   ])
