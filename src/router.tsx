@@ -1,4 +1,5 @@
 import { createRouter, type ErrorComponentProps } from '@tanstack/react-router'
+import { NotFound } from '@/components/layout/not-found'
 import { PageMessage } from '@/components/layout/page-message'
 import { Button } from '@/components/ui/button'
 import { m } from '@/paraglide/messages'
@@ -11,9 +12,8 @@ export function getRouter() {
     defaultPreload: 'intent',
     // React Query owns caching.
     defaultPreloadStaleTime: 0,
-    defaultNotFoundComponent: () => (
-      <PageMessage title={m.error_not_found_title()} body={m.error_not_found_body()} />
-    ),
+    // Unknown addresses have a route of their own, `_app/$`.
+    defaultNotFoundComponent: NotFound,
     defaultErrorComponent: ErrorMessage,
   })
 }

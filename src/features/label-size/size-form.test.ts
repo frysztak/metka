@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { createLabelDefinition, parseLength } from '@/lib/label'
 import { toLoadedRoll, withShape } from './printer-roll'
 import {
+  formatMarginLimits,
   formatSideLimits,
   getDraftErrors,
   isSameSize,
   parseLengthValue,
   toDraft,
   toLabelDefinition,
+  toLengthValue,
 } from './size-form'
 
 const rect = createLabelDefinition({ shape: 'rect', width: 50, height: 30 })
@@ -61,8 +63,9 @@ describe('label size form', () => {
   test('reports what is wrong', () => {
     expect(errorsFor('2.9', '1')).toEqual({ width: 'range' })
     expect(errorsFor('501', '1')).toEqual({ width: 'range' })
-    expect(errorsFor('50', '15')).toEqual({ safeMargin: 'margin' })
-    expect(errorsFor('50', '-1')).toEqual({ safeMargin: 'number' })
+    expect(errorsFor('50', '15')).toEqual({ safeMargin: 'range' })
+    expect(errorsFor('50', '-1')).toEqual({ safeMargin: 'range' })
+    expect(errorsFor('50', 'x')).toEqual({ safeMargin: 'number' })
     expect(errorsFor('50', '0')).toEqual({})
   })
 
@@ -71,6 +74,25 @@ describe('label size form', () => {
       const { min, max } = formatSideLimits(units)
       expect(parseLength(min, units)).toBeGreaterThanOrEqual(3)
       expect(parseLength(max, units)).toBeLessThanOrEqual(500)
+    }
+  })
+
+  test('the largest margin it names is accepted, a bit more is not', () => {
+    for (const units of ['mm', 'in'] as const) {
+      for (const label of [
+        rect,
+        tape,
+        createLabelDefinition({ ...rect, width: 300, height: 300 }),
+      ]) {
+        const draft = toDraft(label, units)
+        const { max } = formatMarginLimits(label.shape, draft, units)
+        const withMargin = (mm: number) => ({ ...draft, safeMargin: toLengthValue(mm, units) })
+        const limit = parseLength(max, units) ?? 0
+        expect(getDraftErrors(label.shape, withMargin(limit))).toEqual({})
+        expect(getDraftErrors(label.shape, withMargin(limit + 0.3))).toEqual({
+          safeMargin: 'range',
+        })
+      }
     }
   })
 

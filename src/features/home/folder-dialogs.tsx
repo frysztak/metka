@@ -136,7 +136,7 @@ export function FolderMenu({ folder, className, onDeleted }: FolderMenuProps) {
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-50 rounded-lg">
           <DropdownMenuItem
-            className="h-8.5 gap-2.5 px-2.5 text-[13px]"
+            className="h-8.5 gap-2.5 px-2.5 text-[13px] pointer-coarse:h-11"
             disabled={isOffline}
             onClick={() => setDialog('rename')}
           >
@@ -144,7 +144,7 @@ export function FolderMenu({ folder, className, onDeleted }: FolderMenuProps) {
             {m.home_rename()}
           </DropdownMenuItem>
           <DropdownMenuItem
-            className="h-8.5 gap-2.5 px-2.5 text-[13px]"
+            className="h-8.5 gap-2.5 px-2.5 text-[13px] pointer-coarse:h-11"
             variant="destructive"
             disabled={isOffline}
             onClick={() => setDialog('delete')}

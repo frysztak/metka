@@ -29,10 +29,7 @@ export function PageHeader({ title, mobileTitle, mobileLink, children }: PageHea
         <Link
           to="/"
           aria-label={m.shell_back()}
-          className={buttonVariants({
-            variant: 'ghost',
-            className: 'size-11 rounded-lg md:hidden',
-          })}
+          className={cn(buttonVariants({ variant: 'ghost' }), 'size-11 rounded-lg md:hidden')}
         >
           <ChevronLeftIcon className="size-5" strokeWidth={1.75} />
         </Link>
@@ -59,10 +56,10 @@ export function PageHeader({ title, mobileTitle, mobileLink, children }: PageHea
         <Link
           to="/settings"
           aria-label={m.nav_settings()}
-          className={buttonVariants({
-            variant: 'outline',
-            className: 'ml-auto size-11 rounded-lg shadow-none md:hidden',
-          })}
+          className={cn(
+            buttonVariants({ variant: 'outline' }),
+            'ml-auto size-11 rounded-lg shadow-none md:hidden',
+          )}
         >
           <SlidersVerticalIcon className="size-5" strokeWidth={1.75} />
         </Link>

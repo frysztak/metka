@@ -42,6 +42,7 @@ import { getLocale } from '@/paraglide/runtime'
 import { LabelOutline } from './label-outline'
 import { usePrinterRoll, withShape } from './printer-roll'
 import {
+  formatMarginLimits,
   formatSideLimits,
   getDraftErrors,
   isSameSize,
@@ -135,7 +136,12 @@ function SizeForm({ mode, initial, units, onSubmit }: SizeFormProps) {
     setDrafts((all) => ({ ...all, [shape]: { ...all[shape], ...changes } }))
   const lengthProps = (name: 'width' | 'height' | 'safeMargin') => ({
     value: draft[name],
-    error: errors[name],
+    error: getErrorMessage(
+      errors[name],
+      name === 'safeMargin'
+        ? formatMarginLimits(shape, draft, units, locale)
+        : formatSideLimits(units, locale),
+    ),
     units,
     onChange: (value: LengthValue) => change({ [name]: value }),
   })
@@ -168,7 +174,11 @@ function SizeForm({ mode, initial, units, onSubmit }: SizeFormProps) {
     : m.size_read_no_printer()
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form
+      onSubmit={submit}
+      noValidate
+      className="pointer-coarse:[&_:is(button,[role=radio],[data-slot=input-group])]:min-h-11"
+    >
       <div className="flex flex-col gap-6 px-6 py-5 sm:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <div className="flex flex-col gap-1.5">
@@ -219,7 +229,7 @@ function SizeForm({ mode, initial, units, onSubmit }: SizeFormProps) {
               </SelectTrigger>
               <SelectContent>
                 {mediaTypes.map((value) => (
-                  <SelectItem key={value} value={value}>
+                  <SelectItem key={value} value={value} className="pointer-coarse:min-h-11">
                     {getMediaTypeName(value)}
                   </SelectItem>
                 ))}
@@ -246,8 +256,8 @@ function SizeForm({ mode, initial, units, onSubmit }: SizeFormProps) {
             )}
           </div>
         </div>
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border bg-muted/50 p-4 max-sm:order-first sm:w-50">
-          <div className="flex h-24 items-center justify-center sm:h-auto">
+        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border bg-muted/50 p-4 max-sm:gap-2 max-sm:p-3 max-sm:order-first sm:w-50">
+          <div className="flex h-16 items-center justify-center sm:h-auto">
             {label && (
               <>
                 <LabelOutline
@@ -256,7 +266,7 @@ function SizeForm({ mode, initial, units, onSubmit }: SizeFormProps) {
                   maxHeight={150}
                   className="max-sm:hidden"
                 />
-                <LabelOutline label={label} maxWidth={200} maxHeight={92} className="sm:hidden" />
+                <LabelOutline label={label} maxWidth={200} maxHeight={60} className="sm:hidden" />
               </>
             )}
           </div>
@@ -268,7 +278,7 @@ function SizeForm({ mode, initial, units, onSubmit }: SizeFormProps) {
       <footer className="flex flex-wrap items-center justify-end gap-2.5 border-t px-6 py-4">
         <label
           className={cn(
-            'mr-auto flex items-center max-sm:w-full gap-2 py-1 text-[13px]',
+            'mr-auto flex items-center max-sm:w-full gap-2 py-1 pointer-coarse:min-h-11 text-[13px]',
             isOffline && 'opacity-50',
           )}
         >
@@ -306,7 +316,8 @@ function describeSize(label: LabelDefinition, units: UnitSystem, locale: string)
 interface LengthFieldProps {
   label: string
   value: LengthValue
-  error: LengthError | undefined
+  /** What is wrong with the value, if anything. */
+  error: string | undefined
   units: UnitSystem
   placeholder?: string
   describedBy?: string
@@ -339,17 +350,16 @@ function LengthField(props: LengthFieldProps) {
       </InputGroup>
       {error && (
         <p id={`${id}-error`} className="text-xs text-destructive">
-          {getErrorMessage(error, units)}
+          {error}
         </p>
       )}
     </div>
   )
 }
 
-function getErrorMessage(error: LengthError, units: UnitSystem): string {
-  if (error === 'number') return m.size_error_number()
-  if (error === 'margin') return m.size_error_margin()
-  return m.size_error_range(formatSideLimits(units, getLocale()))
+function getErrorMessage(error: LengthError | undefined, limits: { min: string; max: string }) {
+  if (!error) return undefined
+  return error === 'number' ? m.size_error_number(limits) : m.size_error_range(limits)
 }
 
 /** Adds a size to the ones on Home, unless it is there already. */

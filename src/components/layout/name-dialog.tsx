@@ -61,6 +61,7 @@ function NameForm(props: Omit<NameDialogProps, 'open' | 'onOpenChange' | 'title'
         <FieldLabel htmlFor="name-field">{fieldLabel}</FieldLabel>
         <Input
           id="name-field"
+          className="pointer-coarse:h-11"
           value={name}
           onChange={(event) => setName(event.target.value)}
           onFocus={(event) => event.target.select()}
@@ -71,7 +72,7 @@ function NameForm(props: Omit<NameDialogProps, 'open' | 'onOpenChange' | 'title'
         />
         {error && <FieldError id="name-error">{error}</FieldError>}
       </Field>
-      <DialogFooter>
+      <DialogFooter className="pointer-coarse:*:min-h-11">
         <DialogClose render={<Button variant="outline" />}>{m.shell_cancel()}</DialogClose>
         <Button type="submit" disabled={!trimmed || error !== undefined || isPending}>
           {submitLabel}

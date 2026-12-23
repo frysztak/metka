@@ -95,7 +95,7 @@ function FolderRow({ icon, name, isCurrent, onClick }: FolderRowProps) {
         type="button"
         aria-current={isCurrent ? 'true' : undefined}
         onClick={onClick}
-        className="flex h-10 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0"
+        className="flex h-10 pointer-coarse:h-11 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0"
       >
         {icon}
         <span className="min-w-0 flex-1 truncate">{name}</span>

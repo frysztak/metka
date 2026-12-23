@@ -176,7 +176,11 @@ function Commands({ onDone }: { onDone: () => void }) {
 
   return (
     // Filtered here: cmdk's own search ignores diacritics and would reorder the groups.
-    <Command shouldFilter={false} label={m.command_title()} className="p-1">
+    <Command
+      shouldFilter={false}
+      label={m.command_title()}
+      className="p-1 pointer-coarse:[&_[data-slot=input-group]]:h-11!"
+    >
       <CommandInput
         value={search}
         onValueChange={setSearch}
@@ -192,7 +196,7 @@ function Commands({ onDone }: { onDone: () => void }) {
                 key={id}
                 value={id}
                 disabled={disabled ?? false}
-                className="h-9"
+                className="h-9 pointer-coarse:h-11"
                 onSelect={() => {
                   onDone()
                   run()

@@ -16,6 +16,8 @@ export const Route = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
       { title: 'Metka' },
+      // Like the title the same for every language, see `Document`.
+      { name: 'description', content: 'Label maker for thermal printers' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },

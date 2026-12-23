@@ -47,7 +47,7 @@ export function TemplatesPage() {
           <p className="text-sm text-muted-foreground max-md:hidden">{m.templates_intro()}</p>
         </div>
         <div className="flex gap-2 max-md:w-full">
-          <InputGroup className="shadow-none max-md:h-11 max-md:flex-1 max-md:rounded-lg md:w-65">
+          <InputGroup className="shadow-none max-md:h-11 max-md:flex-1 max-md:rounded-lg md:w-65 pointer-coarse:h-11">
             <InputGroupAddon className="pl-3">
               <SearchIcon strokeWidth={1.75} />
             </InputGroupAddon>
@@ -55,9 +55,9 @@ export function TemplatesPage() {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder={m.templates_search()}
+              placeholder={m.templates_search_short()}
               aria-label={m.templates_search()}
-              className="max-md:text-base"
+              className="text-ellipsis max-md:text-base"
             />
           </InputGroup>
           {roll ? (
@@ -66,7 +66,7 @@ export function TemplatesPage() {
               aria-pressed={isFiltered}
               onClick={() => setOnlyFitting(!isFiltered)}
               className={cn(
-                'px-3 font-normal shadow-none max-md:h-11 max-md:rounded-lg',
+                'px-3 font-normal shadow-none max-md:h-11 max-md:rounded-lg pointer-coarse:h-11',
                 isFiltered && 'border-primary font-medium dark:border-primary',
               )}
             >
@@ -80,7 +80,7 @@ export function TemplatesPage() {
                 render={
                   <Button
                     variant="outline"
-                    className="px-3 font-normal text-muted-foreground shadow-none max-md:h-11 max-md:rounded-lg"
+                    className="px-3 font-normal text-muted-foreground shadow-none max-md:h-11 max-md:rounded-lg pointer-coarse:h-11"
                   />
                 }
               >
@@ -92,7 +92,13 @@ export function TemplatesPage() {
                     ? m.templates_fits_no_roll({ printer: printer.name })
                     : m.templates_fits_no_printer()}
                 </p>
-                <Link to="/printers" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                <Link
+                  to="/printers"
+                  className={cn(
+                    buttonVariants({ variant: 'outline', size: 'sm' }),
+                    'pointer-coarse:h-11',
+                  )}
+                >
                   {m.templates_go_printers()}
                 </Link>
               </PopoverContent>

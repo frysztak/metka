@@ -55,17 +55,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <AppActionsProvider>
       <div className={cn('flex min-h-dvh flex-col', isSettings && 'max-md:bg-muted/50')}>
-        <header className="sticky top-0 z-10 hidden min-h-14 items-center gap-3 border-b bg-background px-4 py-2 md:flex">
+        <header className="sticky top-0 z-10 hidden min-h-14 items-center gap-3 border-b bg-background px-4 py-2 pointer-coarse:py-1 md:flex">
           <Link
             to="/"
-            className="shrink-0 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:w-56"
+            className="shrink-0 rounded-sm pointer-coarse:py-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:w-56"
           >
             <Logo />
           </Link>
           <SearchButton />
           <div className="flex-1" />
-          <PrinterStatus />
-          <NewLabelButton className="px-4" />
+          <PrinterStatus className="pointer-coarse:h-11" />
+          <NewLabelButton className="px-4 pointer-coarse:h-11" />
         </header>
         <OfflineNotice />
 
@@ -80,7 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 to={to}
                 // With a folder open, the folder is the current page, not "My labels".
                 activeOptions={{ exact: true, includeSearch: to === '/' }}
-                className="flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-2.5 text-sm text-subtle-foreground outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+                className="flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-2.5 rounded-sm px-2.5 text-sm text-subtle-foreground outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
               >
                 <Icon className="size-4" strokeWidth={1.75} />
                 {label()}
@@ -115,10 +115,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Link>
             ))}
             {isHome && (
-              // Toasts keep clear of it, see `Toaster`.
+              // Toasts keep clear of it, see `Toaster`. The border separates it from labels of the
+              // same colour behind it.
               <NewLabelButton
                 data-floating-button
-                className="absolute -top-[72px] right-4 h-13 rounded-2xl pr-5 pl-4 text-[15px] shadow-lg [&_svg:not([class*='size-'])]:size-5"
+                className="absolute -top-[74px] right-3.5 h-14 rounded-2xl border-3 border-background pr-5 pl-4 text-[15px] shadow-lg [&_svg:not([class*='size-'])]:size-5"
               />
             )}
           </nav>
@@ -140,7 +141,7 @@ function SearchButton() {
       onClick={openPalette}
       aria-haspopup="dialog"
       aria-keyshortcuts={isApple() ? 'Meta+K' : 'Control+K'}
-      className="flex h-9 max-w-110 min-w-0 flex-1 cursor-text items-center gap-2 rounded-md border px-3 text-left text-sm text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex h-9 pointer-coarse:h-11 max-w-110 min-w-0 flex-1 cursor-text items-center gap-2 rounded-md border px-3 text-left text-sm text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <SearchIcon className="size-4 shrink-0" strokeWidth={1.75} />
       <span className="min-w-0 flex-1 truncate">{m.search_placeholder()}</span>
@@ -176,7 +177,7 @@ function OfflineNotice() {
           <Button
             variant="outline"
             size="sm"
-            className="shadow-none"
+            className="shadow-none pointer-coarse:h-11"
             onClick={() => void health.refetch()}
           >
             {m.action_retry()}

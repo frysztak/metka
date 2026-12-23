@@ -38,7 +38,7 @@ export function FolderNav({ folder }: { folder: string | undefined }) {
           <FolderMenu
             folder={row}
             // Takes the place of the number.
-            className="absolute top-0.75 right-1 size-7 opacity-0 group-focus-within/folder:opacity-100 group-hover/folder:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
+            className="absolute top-0.75 right-1 size-7 opacity-0 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:size-11 group-focus-within/folder:opacity-100 group-hover/folder:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
             onDeleted={() => {
               if (folder === row.id) void navigate({ to: '/', replace: true })
             }}
@@ -53,7 +53,7 @@ export function FolderNav({ folder }: { folder: string | undefined }) {
           count={data.unfiledCount}
         />
       )}
-      <NewFolderButton className="flex h-8.5 items-center gap-2.5 rounded-sm px-2.5 text-left text-sm text-muted-foreground outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 [&_svg]:size-4" />
+      <NewFolderButton className="flex h-8.5 pointer-coarse:h-11 items-center gap-2.5 rounded-sm px-2.5 text-left text-sm text-muted-foreground outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 [&_svg]:size-4" />
     </section>
   )
 }
@@ -71,7 +71,7 @@ function FolderLink({ icon: Icon, id, name, count, hasMenu = false }: FolderLink
     <Link
       to="/"
       search={{ folder: id }}
-      className="flex h-8.5 items-center gap-2.5 rounded-sm px-2.5 text-sm text-subtle-foreground outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+      className="flex h-8.5 pointer-coarse:h-11 items-center gap-2.5 rounded-sm px-2.5 text-sm text-subtle-foreground outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
     >
       <Icon className="size-4 shrink-0" strokeWidth={1.75} />
       <span className="min-w-0 flex-1 truncate">{name}</span>
@@ -79,7 +79,7 @@ function FolderLink({ icon: Icon, id, name, count, hasMenu = false }: FolderLink
         aria-label={m.home_label_count({ count })}
         className={
           hasMenu
-            ? 'text-xs font-normal text-muted-foreground group-focus-within/folder:opacity-0 group-hover/folder:opacity-0 pointer-coarse:mr-6 pointer-coarse:opacity-100!'
+            ? 'text-xs font-normal text-muted-foreground group-focus-within/folder:opacity-0 group-hover/folder:opacity-0 pointer-coarse:mr-9 pointer-coarse:opacity-100!'
             : 'text-xs font-normal text-muted-foreground'
         }
       >
@@ -122,7 +122,7 @@ export function FolderChips({ folder }: { folder: string }) {
   return (
     <nav
       aria-label={m.home_folders()}
-      className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:hidden"
+      className="-mx-4 flex gap-2 -my-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] md:hidden"
     >
       {items.map((item) => (
         <Link

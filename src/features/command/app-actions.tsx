@@ -53,6 +53,7 @@ export function AppActionsProvider({ children }: { children: ReactNode }) {
       <input
         ref={input}
         type="file"
+        name="file"
         accept=".json,application/json"
         hidden
         onChange={(event) => {
