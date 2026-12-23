@@ -7,7 +7,7 @@ services:
       - '3000:3000'
     volumes:
       - metka-data:/data
-      # Or a directory of the host. It must be writable for Metka: chown 65532:65532 ./data
+      # Or a directory of the host. It must be writable for Metka: chown -R 65532:65532 ./data
       # - ./data:/data
       # Built-in HTTPS, see README. The files must be readable by uid 65532.
       # - ./certs:/certs:ro

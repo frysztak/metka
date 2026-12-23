@@ -10,10 +10,12 @@ docker compose up -d --build
 
 Open http://localhost:3000. Labels are stored in the `metka-data` volume.
 
+If Compose says that it requires a newer buildx, update the buildx plugin of Docker, or build the image without Compose: `docker build -t metka . && docker compose up -d`.
+
 To store them in a directory of the host instead, replace the volume by a bind mount such as `./data:/data`. Metka runs as uid and gid 65532 in the container and must be able to write there:
 
 ```sh
-mkdir -p data && sudo chown 65532:65532 data
+mkdir -p data && sudo chown -R 65532:65532 data
 ```
 
 ## HTTPS
