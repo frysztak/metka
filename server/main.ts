@@ -2,8 +2,8 @@
  * Production entry point, compiled into the standalone binary. Serves the embedded client build,
  * forwards API requests to the TanStack Start handler and falls back to the SPA shell.
  */
-import { assets } from '../dist/assets.gen'
-import start, { closeDb, getDb } from '../dist/server/server.js'
+import { assets } from '#build/assets'
+import start, { closeDb, getDb } from '#build/server'
 
 const SHELL_PATH = '/_shell.html'
 const SERVER_PREFIXES = ['/api/', '/_serverFn/']

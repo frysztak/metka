@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#build/assets": "./dist/assets.gen.js",
+    "#build/server": "./dist/server/server.js"
+  },
   "scripts": {
     "dev": "bun --bun vite dev",
     "build": "bun run scripts/build.ts",
