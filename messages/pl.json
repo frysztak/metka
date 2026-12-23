@@ -12,7 +12,6 @@
   "search_placeholder": "Szukaj etykiet i szablonów",
   "printer_none_connect": "Brak drukarki · Połącz",
   "home_empty_title": "Nie masz jeszcze etykiet",
-  "home_empty_body": "Tu pojawią się utworzone etykiety.",
   "placeholder_body": "Ten ekran jeszcze nie powstał.",
   "settings_general": "Ogólne",
   "settings_theme": "Motyw",
@@ -145,6 +144,7 @@
   "home_duplicate": "Duplikuj",
   "home_move": "Przenieś do folderu",
   "home_export": "Eksportuj",
+  "home_export_loading": "Wczytywanie etykiety…",
   "home_delete": "Usuń",
   "home_duplicated": "Utworzono „{name}”",
   "home_rename_title": "Zmień nazwę etykiety",
@@ -179,8 +179,13 @@
   "home_file_one": "Otwieraj po jednym pliku",
   "home_label_count": [
     {
-      "declarations": ["input count", "local form = count: plural"],
-      "selectors": ["form"],
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
       "match": {
         "form=one": "{count} etykieta",
         "form=few": "{count} etykiety",
@@ -191,8 +196,13 @@
   ],
   "home_folder_count": [
     {
-      "declarations": ["input count", "local form = count: plural"],
-      "selectors": ["form"],
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
       "match": {
         "form=one": "{count} folder",
         "form=few": "{count} foldery",
@@ -203,8 +213,13 @@
   ],
   "home_size_count": [
     {
-      "declarations": ["input count", "local form = count: plural"],
-      "selectors": ["form"],
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
       "match": {
         "form=one": "{count} rozmiar etykiety",
         "form=few": "{count} rozmiary etykiet",
@@ -215,8 +230,13 @@
   ],
   "home_setting_count": [
     {
-      "declarations": ["input count", "local form = count: plural"],
-      "selectors": ["form"],
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
       "match": {
         "form=one": "{count} ustawienie",
         "form=few": "{count} ustawienia",
@@ -234,8 +254,13 @@
   "home_import_unchanged": "Już istnieje",
   "home_import_invalid": [
     {
-      "declarations": ["input count", "local form = count: plural"],
-      "selectors": ["form"],
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
       "match": {
         "form=one": "{count} etykiety nie udało się odczytać i została pominięta",
         "form=few": "{count} etykiet nie udało się odczytać i zostały pominięte",
@@ -360,8 +385,13 @@
   "print_preview_plain": "Podgląd. Ostateczna rozdzielczość zależy od drukarki.",
   "print_submit": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "Drukuj {count} kopię",
         "countPlural=few": "Drukuj {count} kopie",
@@ -381,8 +411,13 @@
   "print_progress_label": "Postęp drukowania",
   "print_seconds_left": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "Jeszcze około {count} sekundy",
         "countPlural=few": "Jeszcze około {count} sekund",
@@ -393,8 +428,13 @@
   ],
   "print_minutes_left": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "Jeszcze około {count} minuty",
         "countPlural=few": "Jeszcze około {count} minut",
@@ -410,8 +450,13 @@
   "print_cancel_print": "Anuluj drukowanie",
   "print_done": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "Wydrukowano {count} etykietę",
         "countPlural=few": "Wydrukowano {count} etykiety",
@@ -434,8 +479,14 @@
   "print_continue_hint": "Wszystko gotowe, a nic się nie dzieje? Zgłoszenie jest błędne: wybierz „Kontynuuj mimo to”.",
   "print_partly_printed": [
     {
-      "declarations": ["input total", "input count", "local totalPlural = total: plural"],
-      "selectors": ["totalPlural"],
+      "declarations": [
+        "input total",
+        "input count",
+        "local totalPlural = total: plural"
+      ],
+      "selectors": [
+        "totalPlural"
+      ],
       "match": {
         "totalPlural=one": "Wydrukowano {count} z {total} etykiety.",
         "totalPlural=few": "Wydrukowano {count} z {total} etykiet.",
@@ -562,8 +613,13 @@
   "printers_sim_never": "Nigdy",
   "printers_sim_after": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "Po {count} etykiecie",
         "countPlural=few": "Po {count} etykietach",
@@ -852,6 +908,30 @@
   "shortcuts_space": "Spacja",
   "shortcuts_drag": "przeciągnij",
   "editor_barcode_short": "Kreskowy",
+  "backup_progress": "Etykiety: {done} z {total}",
+  "backup_import_interrupted": "Import przerwano przed końcem. Zaimportuj ponownie, aby dodać resztę; nic nie zostanie dodane dwa razy.",
+  "backup_unreadable": [
+    {
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
+      "match": {
+        "form=one": "{count} etykieta jest uszkodzona lub pochodzi z nowszej wersji programu Metka. Jest w pliku, ale ta wersja jej nie zaimportuje.",
+        "form=few": "{count} etykiety są uszkodzone lub pochodzą z nowszej wersji programu Metka. Są w pliku, ale ta wersja ich nie zaimportuje.",
+        "form=many": "{count} etykiet jest uszkodzonych lub pochodzi z nowszej wersji programu Metka. Są w pliku, ale ta wersja ich nie zaimportuje.",
+        "form=other": "{count} etykiety jest uszkodzone lub pochodzi z nowszej wersji programu Metka. Są w pliku, ale ta wersja ich nie zaimportuje."
+      }
+    }
+  ],
+  "editor_issue_code_crowded": "Kod potrzebuje więcej wolnego miejsca wokół, aby dało się go pewnie zeskanować",
+  "editor_issue_element_broken": "Nie można narysować tego elementu. Zmień jego zawartość lub go usuń.",
+  "editor_save_invalid": "Nie można zapisać zmian z powodu elementu „{name}”. Zmień go lub usuń.",
+  "editor_save_invalid_select": "Zaznacz go",
+  "export_resolution_limited": "Ta etykieta jest za duża na więcej niż {dpi} dpi.",
   "print_long_unreliable": "Ta etykieta ma {size} długości. Użytkownicy zgłaszają, że powyżej {max} ta drukarka podaje puste etykiety, więc najpierw wydrukuj jedną.",
   "print_warning_cover": "Drukarka zgłasza otwartą pokrywę. Sprawdź ją, jeśli nic nie wychodzi.",
   "print_warning_paper": "Drukarka zgłasza brak etykiet.",

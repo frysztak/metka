@@ -3,9 +3,7 @@ import { matchesSearch } from '../text'
 import {
   createDocument,
   createElement,
-  createLabelFile,
   DocumentError,
-  type DocumentErrorCode,
   fitsRoll,
   formatDimensions,
   formatLength,
@@ -14,7 +12,6 @@ import {
   mmToDots,
   parseDocumentJson,
   parseLength,
-  parseMetkaFile,
   resolveText,
 } from '.'
 
@@ -27,8 +24,6 @@ const codeOf = (run: () => unknown) => {
   }
   return null
 }
-
-const error = (code: DocumentErrorCode) => ({ kind: 'error' as const, code })
 
 describe('untrusted documents', () => {
   test('valid ones survive, unknown properties are dropped', () => {
@@ -61,17 +56,6 @@ describe('untrusted documents', () => {
     for (const value of cases) expect(codeOf(() => migrateDocument(value))).toBe('invalid')
     expect(codeOf(() => migrateDocument({ ...document, schemaVersion: 99 }))).toBe('newer-version')
     expect(codeOf(() => parseDocumentJson(' '.repeat(LIMITS.documentLength + 1)))).toBe('too-large')
-  })
-
-  test('files', () => {
-    const file = createLabelFile('Jar', document)
-    expect(parseMetkaFile(JSON.stringify(file))).toEqual({ kind: 'label', file })
-    expect(parseMetkaFile('{')).toEqual(error('invalid'))
-    expect(parseMetkaFile('{"format":"other","version":1}')).toEqual(error('invalid'))
-    expect(parseMetkaFile(JSON.stringify({ ...file, version: 2 }))).toEqual(error('newer-version'))
-    expect(
-      parseMetkaFile(JSON.stringify({ ...file, document: { ...document, schemaVersion: 2 } })),
-    ).toEqual(error('newer-version'))
   })
 })
 

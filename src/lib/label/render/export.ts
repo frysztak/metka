@@ -4,14 +4,38 @@ import type { LabelDocument } from '../schema'
 import { getCanvasSize } from '../size'
 import { mmToPoints } from '../units'
 import { canvasMeasurer } from './fonts'
-import { prepareLabel, type RasterOptions, renderToCanvas } from './pixels'
+import { getRasterSize, prepareLabel, type RasterOptions, renderToCanvas } from './pixels'
 import { setPngResolution } from './png'
 import { buildSvg, type SvgOptions } from './svg'
 
 export const exportResolutions = [203, 300, 600] as const
+export type ExportResolution = (typeof exportResolutions)[number]
+
+/**
+ * Dots of the largest raster, enough for A4 at 600 dpi and for the largest label at 300 dpi. Making
+ * it takes some 12 bytes per dot; much more would make small computers kill the page.
+ */
+const MAX_EXPORT_DOTS = 40_000_000
+
+export function isExportable(document: LabelDocument, dpi: number): boolean {
+  const { width, height } = getRasterSize(document, dpi)
+  return width * height <= MAX_EXPORT_DOTS
+}
+
+/** The wanted resolution, or the highest one below it that is possible for a label of this size. */
+export function getExportResolution(
+  document: LabelDocument,
+  wanted: ExportResolution,
+): ExportResolution {
+  const possible = exportResolutions.filter((dpi) => dpi <= wanted && isExportable(document, dpi))
+  return possible.at(-1) ?? exportResolutions[0]
+}
 
 /** PNG of the label, one pixel per dot, with the resolution stored in the file. */
 export async function labelToPng(document: LabelDocument, options: RasterOptions): Promise<Blob> {
+  if (!isExportable(document, options.dpi)) {
+    throw new Error('The label is too large for this resolution')
+  }
   const canvas = await renderToCanvas(document, options)
   const blob = await canvas.convertToBlob({ type: 'image/png' })
   const png = setPngResolution(new Uint8Array(await blob.arrayBuffer()), options.dpi)
@@ -40,5 +64,5 @@ export async function labelToSvg(
   options: ContentContext & Pick<SvgOptions, 'dpi' | 'background'> = {},
 ): Promise<string> {
   const document = await prepareLabel(source, options)
-  return buildSvg(document, { ...options, measurer: canvasMeasurer })
+  return buildSvg(document, { ...options, measurer: canvasMeasurer, isStrict: true })
 }

@@ -22,9 +22,15 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { getElementTypeName, getIssueMessage, getLayerName } from '@/lib/label/names'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
-import { removeSelected, reorderSelected, rotateSelected, toggleLocked } from '../commands'
+import {
+  duplicateSelected,
+  removeSelected,
+  reorderSelected,
+  rotateSelected,
+  toggleLocked,
+} from '../commands'
 import { useDocument, useEditor, useEditorContext, useSelectedElements } from '../context'
-import { duplicateSelected, ElementMenuItems } from '../element-menu'
+import { ElementMenuItems } from '../element-menu'
 import { IconButton } from '../fields'
 import { toPercent } from '../model/viewport'
 import { useIssues } from '../use-issues'

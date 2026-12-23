@@ -23,10 +23,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
 } from '@/components/ui/dropdown-menu'
-import { duplicateElements } from '@/lib/label'
 import { m } from '@/paraglide/messages'
 import { copySelected, pasteFromMenu } from './clipboard'
 import {
+  duplicateSelected,
   removeSelected,
   reorderSelected,
   rotateSelected,
@@ -40,13 +40,7 @@ import {
   useMediaQuery,
   useSelectedElements,
 } from './context'
-import type { EditorStore } from './model/store'
 import { formatShortcut, type ShortcutId } from './shortcuts'
-
-export function duplicateSelected(store: EditorStore): void {
-  const { document, newIds } = duplicateElements(store.document, store.selection)
-  if (newIds.length > 0) store.edit(() => document, { selection: newIds })
-}
 
 function Item(props: {
   icon: LucideIcon

@@ -1,7 +1,8 @@
 import type { EditorStore } from '../model/store'
-import { getShownDocument } from '../model/store'
+import { getDocument, getShownDocument } from '../model/store'
 import { getGridStep, type Insets, type View } from '../model/viewport'
 import { getCanvasSize, type LabelDocument, type UnitSystem } from '@/lib/label'
+import { retainImages } from '@/lib/label/render'
 import { drawLabel } from './draw-label'
 import { drawOverlay, type OverlayColors, readColors } from './draw-overlay'
 
@@ -32,6 +33,8 @@ export class CanvasRenderer {
   #isDestroyed = false
   /** What the label canvas shows, to skip drawing it when only the overlay changed. */
   #drawn: { document: LabelDocument; view: View; key: string } | null = null
+  /** Thumbnails elsewhere must not push out the pictures of this label. */
+  #retained: { document: LabelDocument; release: () => void } | null = null
   readonly #store: EditorStore
   readonly #elements: RendererElements
   readonly #cleanups: (() => void)[] = []
@@ -65,6 +68,7 @@ export class CanvasRenderer {
     this.#isDestroyed = true
     cancelAnimationFrame(this.#frame)
     for (const cleanup of this.#cleanups) cleanup()
+    this.#retained?.release()
   }
 
   setOptions(options: RendererOptions): void {
@@ -88,8 +92,16 @@ export class CanvasRenderer {
     this.#draw()
   }
 
+  #retainImages(document: LabelDocument): void {
+    if (this.#retained?.document === document) return
+    const previous = this.#retained
+    this.#retained = { document, release: retainImages(document) }
+    previous?.release()
+  }
+
   #draw(): void {
     const state = this.#store.getState()
+    this.#retainImages(getDocument(state))
     const { canvasSize, view, preview, resourceVersion } = state
     if (canvasSize.width === 0) return
     const shown = getShownDocument(state)

@@ -14,6 +14,7 @@ import {
   getHandleAt,
   getHandleCursor,
   type Modifiers,
+  rebaseGesture,
 } from '../model/gestures'
 import type { EditorStore } from '../model/store'
 import { followTextHeight } from '../model/text-box'
@@ -41,7 +42,7 @@ type Mode =
     }
   | { kind: 'gesture'; gesture: Gesture }
   | { kind: 'marquee'; start: Point; selection: readonly string[] }
-  | { kind: 'pan'; last: Point }
+  | { kind: 'pan'; last: Point; pointerId: number }
   | { kind: 'pinch'; distance: number; middle: Point }
 
 const DRAG_DISTANCE = { mouse: 3, touch: 8 } as const
@@ -60,6 +61,9 @@ export class CanvasController {
   /** Pressed pointers, in pixels of the canvas. */
   readonly #pointers = new Map<number, Point>()
   #last: Point = { x: 0, y: 0 }
+  #lastPointerId = -1
+  /** The next context menu is opened with the keyboard, so the mouse says nothing about it. */
+  #isMenuKey = false
   #modifiers: Modifiers = { shift: false, free: false }
   #isSpaceDown = false
   /** The focus was last moved with the keyboard. */
@@ -87,6 +91,7 @@ export class CanvasController {
     window.addEventListener('pointerdown', () => this.#setTabbing(false), { signal, capture: true })
     window.addEventListener('keyup', this.#onKey, { signal })
     window.addEventListener('blur', this.#onBlur, { signal })
+    signal.addEventListener('abort', store.subscribe(this.#followDocument))
   }
 
   destroy(): void {
@@ -105,9 +110,13 @@ export class CanvasController {
     this.#updateCursor()
   }
 
-  /** Before a context menu opens: selects what is under it, locked elements included. */
+  /**
+   * Before a context menu opens: selects what is under it, locked elements included. Opened with the
+   * keyboard it is about the selection.
+   */
   selectForMenu(): void {
     this.cancel()
+    if (this.#isMenuKey) return
     const { elements } = this.#store.document
     const point = this.#toLabel(this.#last)
     const tolerance = HIT_TOLERANCE[this.#kind] / this.#scale
@@ -149,6 +158,8 @@ export class CanvasController {
     this.#root.focus({ preventScroll: true })
     const point = this.#getPoint(event)
     this.#last = point
+    this.#lastPointerId = event.pointerId
+    this.#isMenuKey = false
     this.#readModifiers(event)
     const isMenuClick = event.button === 2 || (isApplePlatform() && event.ctrlKey)
     if (isMenuClick) return this.selectForMenu()
@@ -158,7 +169,7 @@ export class CanvasController {
     if (this.#pointers.size > 1) return this.#startPinch()
     if (event.button === 1 || this.#isSpaceDown) {
       event.preventDefault()
-      this.#mode = { kind: 'pan', last: point }
+      this.#mode = { kind: 'pan', last: point, pointerId: event.pointerId }
       this.#updateCursor()
       return
     }
@@ -220,6 +231,7 @@ export class CanvasController {
     this.#readModifiers(event)
     if (this.#pointers.has(event.pointerId)) this.#pointers.set(event.pointerId, point)
     this.#last = point
+    this.#lastPointerId = event.pointerId
     this.#drag(point)
   }
 
@@ -236,7 +248,7 @@ export class CanvasController {
           const gesture: Gesture = { kind: 'move', base: store.document, ids: mode.dragIds, start }
           this.#mode = { kind: 'gesture', gesture }
         } else if (this.#kind === 'touch') {
-          this.#mode = { kind: 'pan', last: mode.start }
+          this.#mode = { kind: 'pan', last: mode.start, pointerId: this.#lastPointerId }
         } else {
           const selection = mode.isAdditive ? store.selection : []
           this.#mode = { kind: 'marquee', start, selection }
@@ -253,8 +265,9 @@ export class CanvasController {
         return store.select([...new Set([...mode.selection, ...touched])])
       }
       case 'pan':
+        if (this.#lastPointerId !== mode.pointerId) return undefined
         store.scrollBy(point.x - mode.last.x, point.y - mode.last.y)
-        this.#mode = { kind: 'pan', last: point }
+        this.#mode = { ...mode, last: point }
         return undefined
       case 'pinch': {
         const [a, b] = [...this.#pointers.values()]
@@ -278,18 +291,36 @@ export class CanvasController {
     let { document } = result
     const isEdge = gesture.kind === 'resize' && (gesture.handle === 'e' || gesture.handle === 'w')
     if (isEdge) document = followTextHeight(gesture.base, document, [gesture.id], canvasMeasurer)
-    this.#store.showGesture({ document, guides: result.guides, kind: gesture.kind })
+    this.#store.showGesture({
+      base: gesture.base,
+      document,
+      guides: result.guides,
+      kind: gesture.kind,
+    })
+  }
+
+  /** The document can change during a drag, e.g. when a dropped picture has been decoded. */
+  readonly #followDocument = (): void => {
+    if (this.#mode.kind !== 'gesture') return
+    const { document } = this.#store
+    if (this.#mode.gesture.base === document) return
+    const gesture = rebaseGesture(this.#mode.gesture, document)
+    if (!gesture) return this.cancel()
+    this.#mode = { kind: 'gesture', gesture }
+    this.#updateGesture(gesture, this.#last)
+  }
+
+  /** After a finger has been lifted from a pinch, the others go on. */
+  #continuePinch(): void {
+    if (this.#pointers.size > 1) return this.#startPinch()
+    const [rest] = this.#pointers
+    this.#mode = rest ? { kind: 'pan', pointerId: rest[0], last: rest[1] } : { kind: 'idle' }
   }
 
   readonly #onPointerUp = (event: PointerEvent): void => {
     if (!this.#pointers.delete(event.pointerId)) return
     const mode = this.#mode
-    if (mode.kind === 'pinch') {
-      // The finger that is left goes on scrolling.
-      const [rest] = this.#pointers.values()
-      this.#mode = rest ? { kind: 'pan', last: rest } : { kind: 'idle' }
-      return
-    }
+    if (mode.kind === 'pinch') return this.#continuePinch()
     this.#mode = { kind: 'idle' }
     if (mode.kind === 'gesture') this.#store.commitGesture()
     if (mode.kind === 'marquee') this.#store.setMarquee(null)
@@ -312,6 +343,7 @@ export class CanvasController {
   readonly #onPointerCancel = (event: PointerEvent): void => {
     this.#pointers.delete(event.pointerId)
     if (this.#pointers.size === 0) this.cancel()
+    else if (this.#mode.kind === 'pinch') this.#continuePinch()
   }
 
   readonly #onWheel = (event: WheelEvent): void => {
@@ -331,6 +363,9 @@ export class CanvasController {
 
   readonly #onKey = (event: KeyboardEvent): void => {
     if (event.key === 'Tab') this.#setTabbing(true)
+    if (event.type === 'keydown') {
+      this.#isMenuKey = event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')
+    }
     if (event.code === 'Space' && this.#canPan(event.target)) {
       event.preventDefault()
       this.#isSpaceDown = event.type === 'keydown'

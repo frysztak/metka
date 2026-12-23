@@ -75,7 +75,10 @@ export function TypeFields({ element }: { element: LabelElement }) {
 }
 
 const isAboutValue = ({ code }: LabelIssue) =>
-  code.startsWith('code-') && code !== 'code-tilted' && code !== 'code-too-small'
+  code.startsWith('code-') &&
+  code !== 'code-tilted' &&
+  code !== 'code-too-small' &&
+  code !== 'code-crowded'
 
 /** The message about a wrong value, shown at the field rather than in the general list. */
 function useValueIssue(id: string): string | null {

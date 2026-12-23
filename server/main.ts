@@ -1,12 +1,7 @@
-/**
- * Production entry point, compiled into the standalone binary. Serves the embedded client build,
- * forwards API requests to the TanStack Start handler and falls back to the SPA shell.
- */
+/** Production entry point, compiled into the standalone binary. Requests are handled in app.ts. */
 import { assets } from '#build/assets'
 import start, { closeDb, getDb } from '#build/server'
-
-const SHELL_PATH = '/_shell.html'
-const SERVER_PREFIXES = ['/api/', '/_serverFn/']
+import { createApp } from './app'
 
 const port = Number(process.env.PORT || 3000)
 const certFile = process.env.TLS_CERT_FILE
@@ -20,22 +15,23 @@ const scheme = tls ? 'https' : 'http'
 
 if (process.argv.includes('healthcheck')) await healthcheck()
 
-getDb()
+try {
+  getDb()
+} catch (error) {
+  // By name, because the class is inside the server bundle.
+  const isExplained = error instanceof Error && error.name === 'DataDirectoryError'
+  console.error(isExplained ? error.message : error)
+  process.exit(1)
+}
 
 const server = Bun.serve({
   port,
   tls,
-  async fetch(request) {
-    const { pathname } = new URL(request.url)
-    if (SERVER_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return start.fetch(request)
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return new Response('Method not allowed', { status: 405 })
-    }
-    if (assets.has(pathname)) return serveAsset(pathname)
-    // Missing files must not be answered with HTML; everything else is a client-side route.
-    if (/\.\w+$/.test(pathname)) return new Response('Not found', { status: 404 })
-    return serveAsset(SHELL_PATH)
-  },
+  ...createApp({
+    assets,
+    api: (request) => start.fetch(request),
+    allowedHosts: process.env.METKA_ALLOWED_HOSTS,
+  }),
 })
 console.log(`Metka is listening on ${scheme}://localhost:${server.port}`)
 
@@ -45,21 +41,6 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       closeDb()
       process.exit(0)
     })
-  })
-}
-
-function serveAsset(pathname: string): Response {
-  const file = assets.get(pathname)
-  if (!file) return new Response('Not found', { status: 404 })
-  return new Response(Bun.file(file.path), {
-    headers: {
-      'Content-Type': file.type,
-      // Vite puts content-hashed files in /assets; the rest keeps its name between releases.
-      'Cache-Control': pathname.startsWith('/assets/')
-        ? 'public, max-age=31536000, immutable'
-        : 'no-cache',
-      'X-Content-Type-Options': 'nosniff',
-    },
   })
 }
 

@@ -1,9 +1,8 @@
 /** Everything about the state of saving: the note in the header, banners and dialogs. */
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useBlocker, useNavigate } from '@tanstack/react-router'
-import { TRPCClientError } from '@trpc/client'
 import { CheckIcon, CloudOffIcon, TriangleAlertIcon } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { LabelCanvas } from '@/components/label-canvas'
 import {
   AlertDialog,
@@ -16,27 +15,19 @@ import {
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { Autosave, AutosaveState } from '@/lib/autosave'
-import { getCanvasSize, type LabelDocument } from '@/lib/label'
+import { getCanvasSize, getElement, type LabelDocument } from '@/lib/label'
+import { getLayerName } from '@/lib/label/names'
 import { prepareLabel } from '@/lib/label/render'
 import { queryClient, trpc } from '@/lib/trpc'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { useDocument, useEditorContext } from './context'
+import { getRetryDelay, getSaveFailure } from './save-errors'
 
 export type SaveState = AutosaveState<LabelDocument>
 
-/** Without `data` the answer did not come from the API: no connection, or a proxy's error page. */
-const isUnreachable = (error: unknown) =>
-  !(error instanceof TRPCClientError) || error.data === undefined || error.data === null
-
-export const isNotFound = (error: unknown) =>
-  error instanceof TRPCClientError &&
-  typeof error.data === 'object' &&
-  error.data !== null &&
-  'code' in error.data &&
-  error.data.code === 'NOT_FOUND'
-
-const RETRY_MS = 4000
+/** How often to look for the server while it is away, and otherwise. */
+const CHECK_AWAY_MS = 4000
 const CHECK_MS = 30_000
 
 /**
@@ -44,20 +35,35 @@ const CHECK_MS = 30_000
  * as it is back.
  */
 export function useServer(autosave: Autosave<LabelDocument>, state: SaveState): boolean {
-  const hasFailed = state.status === 'error' && isUnreachable(state.error)
+  const hasFailed = state.status === 'error' && getSaveFailure(state.error).kind === 'unreachable'
+  const failures = useRef(0)
+  const retryAt = useRef(0)
   const health = useQuery(
     trpc.health.queryOptions(undefined, {
       retry: false,
       staleTime: 0,
       refetchInterval: (query) =>
-        hasFailed || query.state.status === 'error' ? RETRY_MS : CHECK_MS,
+        hasFailed || query.state.status === 'error' ? CHECK_AWAY_MS : CHECK_MS,
     }),
   )
   const isHealthy = health.isSuccess
   const checkedAt = health.dataUpdatedAt
   useEffect(() => {
+    if (state.status === 'saved') failures.current = 0
+    if (state.status !== 'error') return
+    failures.current++
+    retryAt.current = Date.now() + getRetryDelay(failures.current)
+  }, [state])
+  useEffect(() => {
+    if (isHealthy) return
+    // It was away: once it is back, saving is worth a try at once.
+    failures.current = 0
+    retryAt.current = 0
+  }, [isHealthy])
+  useEffect(() => {
+    if (!hasFailed || !isHealthy || checkedAt === 0) return
     const isWaiting = autosave.getState().status === 'error'
-    if (hasFailed && isHealthy && checkedAt > 0 && isWaiting) void autosave.retry()
+    if (isWaiting && Date.now() >= retryAt.current) void autosave.retry()
   }, [autosave, hasFailed, isHealthy, checkedAt])
   return !health.isError && !(hasFailed && !isHealthy)
 }
@@ -136,9 +142,13 @@ interface SaveBannerProps {
 }
 
 export function SaveBanner({ state, isReachable, name, onRetry }: SaveBannerProps) {
-  if (state.status === 'error' && isNotFound(state.error)) return <DeletedBanner name={name} />
+  const failure = state.status === 'error' ? getSaveFailure(state.error) : null
+  if (failure?.kind === 'deleted') return <DeletedBanner name={name} />
   if (!isReachable) return <Banner>{m.editor_server_unreachable()}</Banner>
-  if (state.status !== 'error' || isUnreachable(state.error)) return null
+  if (!failure || failure.kind === 'unreachable') return null
+  if (failure.kind === 'invalid' && failure.elementId !== null) {
+    return <InvalidElementBanner id={failure.elementId} />
+  }
   return (
     <Banner
       action={
@@ -147,7 +157,30 @@ export function SaveBanner({ state, isReachable, name, onRetry }: SaveBannerProp
         </Button>
       }
     >
-      {m.editor_save_refused()}
+      {failure.kind === 'too-large' ? m.editor_limit_size() : m.editor_save_refused()}
+    </Banner>
+  )
+}
+
+/** Should not happen, as edits are kept within the limits. If it does, the user can help it. */
+function InvalidElementBanner({ id }: { id: string }) {
+  const { store } = useEditorContext()
+  const element = getElement(useDocument(), id)
+  if (!element) return <Banner>{m.editor_save_refused()}</Banner>
+  return (
+    <Banner
+      action={
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-foreground"
+          onClick={() => store.select([id])}
+        >
+          {m.editor_save_invalid_select()}
+        </Button>
+      }
+    >
+      {m.editor_save_invalid({ name: getLayerName(element) })}
     </Banner>
   )
 }
@@ -195,13 +228,18 @@ export function ConflictDialog(props: { state: SaveState; autosave: Autosave<Lab
   const { state, autosave } = props
   const { store } = useEditorContext()
   const document = useDocument()
+  const [isTaking, setTaking] = useState(false)
   const isOpen = state.status === 'conflict'
 
   const takeTheirs = async () => {
-    const theirs = autosave.acceptCurrent()
-    if (!theirs) return
-    // A missing font is no reason to stay on the wrong version.
-    store.replaceDocument(await prepareLabel(theirs).catch(() => theirs))
+    if (state.status !== 'conflict') return
+    const theirs = state.current.document
+    setTaking(true)
+    // The dialog stays until this is done. Whatever changes in the meantime must not be saved over
+    // their version, so accepting and replacing happen in one go. A missing font is no obstacle.
+    const prepared = await prepareLabel(theirs).catch(() => theirs)
+    setTaking(false)
+    if (autosave.acceptCurrent()) store.replaceDocument(prepared)
   }
 
   return (
@@ -218,10 +256,19 @@ export function ConflictDialog(props: { state: SaveState; autosave: Autosave<Lab
           </div>
         )}
         <AlertDialogFooter>
-          <Button variant="outline" className="max-lg:h-11" onClick={() => void takeTheirs()}>
+          <Button
+            variant="outline"
+            className="max-lg:h-11"
+            disabled={isTaking}
+            onClick={() => void takeTheirs()}
+          >
             {m.editor_conflict_use_theirs()}
           </Button>
-          <Button className="max-lg:h-11" onClick={() => void autosave.overwrite()}>
+          <Button
+            className="max-lg:h-11"
+            disabled={isTaking}
+            onClick={() => void autosave.overwrite()}
+          >
             {m.editor_conflict_keep_mine()}
           </Button>
         </AlertDialogFooter>
@@ -277,7 +324,11 @@ export function LeaveGuard({ autosave }: { autosave: Autosave<LabelDocument> }) 
             <Button
               variant="outline"
               className="text-destructive max-lg:h-11"
-              onClick={() => blocker.proceed?.()}
+              onClick={() => {
+                // Otherwise closing the editor would save them after all.
+                autosave.discard()
+                blocker.proceed?.()
+              }}
             >
               {m.editor_leave_discard()}
             </Button>

@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import {
   addElements,
   alignElements,
+  duplicateElements,
   type ElementPatch,
   type ElementType,
   getCanvasSize,
@@ -48,6 +49,17 @@ function cascade(document: LabelDocument, element: LabelElement): LabelElement {
   return { ...element, x, y }
 }
 
+/** Tells the user if the server would not take a document of this size. Text alone never is. */
+function hasRoom(elements: readonly LabelElement[]): boolean {
+  const isWithPictures = elements.some((element) => element.type === 'image')
+  // Some room is left for the label itself and for later edits.
+  if (!isWithPictures || JSON.stringify(elements).length <= LIMITS.documentLength * 0.98) {
+    return true
+  }
+  toast.error(m.editor_limit_size())
+  return false
+}
+
 /** Adds on top and selects. Returns whether there was room. */
 export function insertElements(store: EditorStore, elements: readonly LabelElement[]): boolean {
   const { document } = store
@@ -55,18 +67,24 @@ export function insertElements(store: EditorStore, elements: readonly LabelEleme
     toast.error(m.editor_limit_elements({ count: LIMITS.elements }))
     return false
   }
-  const isWithPictures = elements.some((element) => element.type === 'image')
-  if (
-    isWithPictures &&
-    JSON.stringify([document, elements]).length > LIMITS.documentLength * 0.98
-  ) {
-    toast.error(m.editor_limit_size())
-    return false
-  }
+  if (!hasRoom([...document.elements, ...elements])) return false
   store.edit((current) => addElements(current, ...elements), {
     selection: elements.map((element) => element.id),
   })
   return true
+}
+
+export function duplicateSelected(store: EditorStore): void {
+  if (store.selection.length === 0) return
+  const { document, newIds } = duplicateElements(store.document, store.selection)
+  if (newIds.length === 0) {
+    toast.error(m.editor_limit_elements({ count: LIMITS.elements }))
+    return
+  }
+  insertElements(
+    store,
+    document.elements.filter((element) => newIds.includes(element.id)),
+  )
 }
 
 /** Puts an element in the middle, or at the end of a tape that grows with its content. */
@@ -119,7 +137,7 @@ export async function addImageFiles(
 export async function replaceImage(store: EditorStore, id: string, file: Blob): Promise<void> {
   try {
     const { src } = await imageElementFromFile(file, store.document.label)
-    store.patch([id], { src })
+    if (hasRoom(patchElements(store.document, id, { src }).elements)) store.patch([id], { src })
   } catch {
     toast.error(m.editor_image_failed())
   }

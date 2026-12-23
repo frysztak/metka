@@ -6,17 +6,25 @@ export interface Size {
   height: number
 }
 
+/**
+ * Whether the canvas is turned by 90 degrees against the media. A tape runs along its length in
+ * landscape, however short it is: comparing its sides would swap the axes of short ones.
+ */
+export function isTurned(
+  label: Pick<LabelDefinition, 'shape' | 'width' | 'height' | 'orientation'>,
+): boolean {
+  const { shape, width, height, orientation } = label
+  if (shape === 'tape') return orientation === 'portrait'
+  return shape === 'rect' && width !== height && width > height !== (orientation === 'landscape')
+}
+
 /** The area elements are placed on, after applying the orientation. */
 export function getCanvasSize(
   label: Pick<LabelDefinition, 'shape' | 'width' | 'height' | 'orientation'>,
 ): Size {
-  const { shape, width, height, orientation } = label
+  const { shape, width, height } = label
   if (shape === 'round') return { width, height: width }
-  // A tape is always longer than wide in principle, but a short text can make it look upright.
-  const isLandscape = shape === 'tape' || width >= height
-  return isLandscape === (orientation === 'landscape') || width === height
-    ? { width, height }
-    : { width: height, height: width }
+  return isTurned(label) ? { width: height, height: width } : { width, height }
 }
 
 /**
@@ -24,10 +32,8 @@ export function getCanvasSize(
  * by `driverRotation`. Undoes `orientation`, and turns tapes so that they feed lengthwise.
  */
 export function getPrintRotation(label: LabelDefinition, driverRotation = 0): 0 | 90 | 180 | 270 {
-  const canvas = getCanvasSize(label)
-  const turned = label.shape !== 'round' && canvas.width !== label.width
   const alongFeed = label.shape === 'tape' && driverRotation % 180 === 0
-  if (turned) return alongFeed ? 0 : 270
+  if (isTurned(label)) return alongFeed ? 0 : 270
   return alongFeed ? 90 : 0
 }
 

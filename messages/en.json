@@ -12,7 +12,6 @@
   "search_placeholder": "Search labels and templates",
   "printer_none_connect": "No printer · Connect",
   "home_empty_title": "No labels yet",
-  "home_empty_body": "Labels you make will appear here.",
   "placeholder_body": "This screen is not built yet.",
   "settings_general": "General",
   "settings_theme": "Theme",
@@ -145,6 +144,7 @@
   "home_duplicate": "Duplicate",
   "home_move": "Move to folder",
   "home_export": "Export",
+  "home_export_loading": "Loading the label…",
   "home_delete": "Delete",
   "home_duplicated": "Created “{name}”",
   "home_rename_title": "Rename label",
@@ -179,8 +179,13 @@
   "home_file_one": "Open one file at a time",
   "home_label_count": [
     {
-      "declarations": ["input count", "local form = count: plural"],
-      "selectors": ["form"],
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
       "match": {
         "form=one": "{count} label",
         "form=other": "{count} labels"
@@ -189,8 +194,13 @@
   ],
   "home_folder_count": [
     {
-      "declarations": ["input count", "local form = count: plural"],
-      "selectors": ["form"],
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
       "match": {
         "form=one": "{count} folder",
         "form=other": "{count} folders"
@@ -199,8 +209,13 @@
   ],
   "home_size_count": [
     {
-      "declarations": ["input count", "local form = count: plural"],
-      "selectors": ["form"],
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
       "match": {
         "form=one": "{count} label size",
         "form=other": "{count} label sizes"
@@ -209,8 +224,13 @@
   ],
   "home_setting_count": [
     {
-      "declarations": ["input count", "local form = count: plural"],
-      "selectors": ["form"],
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
       "match": {
         "form=one": "{count} setting",
         "form=other": "{count} settings"
@@ -226,8 +246,13 @@
   "home_import_unchanged": "Already here",
   "home_import_invalid": [
     {
-      "declarations": ["input count", "local form = count: plural"],
-      "selectors": ["form"],
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
       "match": {
         "form=one": "{count} label could not be read and was skipped",
         "form=other": "{count} labels could not be read and were skipped"
@@ -350,8 +375,13 @@
   "print_preview_plain": "Preview. The printer decides the final resolution.",
   "print_submit": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "Print {count} copy",
         "countPlural=other": "Print {count} copies"
@@ -369,8 +399,13 @@
   "print_progress_label": "Print progress",
   "print_seconds_left": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "About {count} second left",
         "countPlural=other": "About {count} seconds left"
@@ -379,8 +414,13 @@
   ],
   "print_minutes_left": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "About {count} minute left",
         "countPlural=other": "About {count} minutes left"
@@ -394,8 +434,13 @@
   "print_cancel_print": "Cancel print",
   "print_done": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "Printed {count} label",
         "countPlural=other": "Printed {count} labels"
@@ -416,8 +461,14 @@
   "print_continue_hint": "Everything ready, but nothing happens? Then the report is wrong: choose “Continue anyway”.",
   "print_partly_printed": [
     {
-      "declarations": ["input total", "input count", "local totalPlural = total: plural"],
-      "selectors": ["totalPlural"],
+      "declarations": [
+        "input total",
+        "input count",
+        "local totalPlural = total: plural"
+      ],
+      "selectors": [
+        "totalPlural"
+      ],
       "match": {
         "totalPlural=one": "{count} of {total} label printed.",
         "totalPlural=other": "{count} of {total} labels printed."
@@ -542,8 +593,13 @@
   "printers_sim_never": "Never",
   "printers_sim_after": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "After {count} label",
         "countPlural=other": "After {count} labels"
@@ -830,6 +886,28 @@
   "shortcuts_space": "Space",
   "shortcuts_drag": "drag",
   "editor_barcode_short": "Barcode",
+  "backup_progress": "{done} of {total} labels",
+  "backup_import_interrupted": "The import stopped before the end. Import again to add the rest; nothing is added twice.",
+  "backup_unreadable": [
+    {
+      "declarations": [
+        "input count",
+        "local form = count: plural"
+      ],
+      "selectors": [
+        "form"
+      ],
+      "match": {
+        "form=one": "{count} label is damaged or from a newer version of Metka. It is in the file, but this version cannot import it.",
+        "form=other": "{count} labels are damaged or from a newer version of Metka. They are in the file, but this version cannot import them."
+      }
+    }
+  ],
+  "editor_issue_code_crowded": "The code needs more empty space around it to be scanned reliably",
+  "editor_issue_element_broken": "This element cannot be drawn. Change its content or delete it.",
+  "editor_save_invalid": "Changes cannot be saved because of the element “{name}”. Change it or delete it.",
+  "editor_save_invalid_select": "Select it",
+  "export_resolution_limited": "This label is too large for more than {dpi} dpi.",
   "print_long_unreliable": "This label is {size} long. Owners report blank labels beyond {max} with this printer, so print a single one first.",
   "print_warning_cover": "The printer reports an open cover. Check it if nothing comes out.",
   "print_warning_paper": "The printer reports that the labels have run out.",

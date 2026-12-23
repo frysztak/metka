@@ -9,7 +9,7 @@ import { prepareLabel } from '@/lib/label/render'
 import { labelQueryOptions } from '@/lib/labels'
 import { m } from '@/paraglide/messages'
 import { LabelEditor } from './label-editor'
-import { isNotFound } from './saving'
+import { isNotFound } from './save-errors'
 
 interface OpenLabel {
   id: string

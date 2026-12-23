@@ -1,8 +1,15 @@
 /** Queries and hooks for labels, shared by the home screen, the editor and the print dialog. */
+import { createTRPCClient, httpLink } from '@trpc/client'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Autosave } from './autosave'
-import type { LabelDocument } from './label'
-import { queryClient, trpc, trpcClient } from './trpc'
+import {
+  type DocumentProblem,
+  findDocumentProblem,
+  isSameDocument,
+  type LabelDocument,
+} from './label'
+import type { AppRouter } from '@/server/trpc/router'
+import { queryClient, trpc } from './trpc'
 
 /**
  * Document of a label in a list, for its thumbnail. The revision is part of the key, so the answer
@@ -21,8 +28,41 @@ export function labelQueryOptions(id: string) {
   return trpc.labels.get.queryOptions({ id }, { staleTime: 0, refetchOnWindowFocus: false })
 }
 
+/** The document breaks the rules of the server, so it was not even sent. */
+export class DocumentProblemError extends Error {
+  constructor(readonly problem: DocumentProblem) {
+    super(`The label cannot be saved: ${problem.code}`)
+  }
+}
+
+/** An answer that is not from the API, but e.g. from a proxy in front of it. */
+export class ForeignAnswerError extends Error {
+  constructor(readonly status: number) {
+    super(`Unexpected answer with status ${status}`)
+  }
+}
+
+/** tRPC forgets the status of answers it cannot read, but it tells whether trying again helps. */
+export function checkAnswer(response: Response): Response {
+  const isFromApi = response.headers.get('content-type')?.includes('json') ?? false
+  if (!isFromApi) throw new ForeignAnswerError(response.status)
+  return response
+}
+
+const savingClient = createTRPCClient<AppRouter>({
+  links: [
+    httpLink({
+      url: '/api/trpc',
+      fetch: async (url, init) =>
+        checkAnswer(await fetch(url, { ...init, body: init?.body ?? null })),
+    }),
+  ],
+})
+
 async function saveDocument(id: string, document: LabelDocument, baseRevision: number) {
-  const result = await trpcClient.labels.updateDocument.mutate({ id, document, baseRevision })
+  const problem = findDocumentProblem(document)
+  if (problem) throw new DocumentProblemError(problem)
+  const result = await savingClient.labels.updateDocument.mutate({ id, document, baseRevision })
   if (result.status === 'conflict') return result
   // So that leaving the editor and opening the label again does not show the old state.
   queryClient.setQueryData(trpc.labels.get.queryKey({ id }), { ...result.label, document })
@@ -41,6 +81,7 @@ export function useLabelAutosave(label: { id: string; revision: number }) {
       new Autosave<LabelDocument>({
         revision: label.revision,
         save: (document, baseRevision) => saveDocument(label.id, document, baseRevision),
+        isSame: isSameDocument,
       }),
   )
   const state = useSyncExternalStore(autosave.subscribe, autosave.getState)

@@ -21,6 +21,8 @@ export interface AutosaveOptions<Doc> {
   revision: number
   save: (document: Doc, baseRevision: number) => Promise<SaveResult<Doc>>
   delayMs?: number
+  /** Whether two documents have the same content. Default: they are the same value. */
+  isSame?: (a: Doc, b: Doc) => boolean
 }
 
 export class Autosave<Doc> {
@@ -29,6 +31,10 @@ export class Autosave<Doc> {
   #pending: { document: Doc } | null = null
   #timer: ReturnType<typeof setTimeout> | undefined
   #running: Promise<void> | null = null
+  /** Sent since the last answer, without learning whether the server has saved them. */
+  readonly #unconfirmed = new Set<Doc>()
+  /** Grows with `discard`, so that an attempt from before does not bring its document back. */
+  #generation = 0
   readonly #listeners = new Set<() => void>()
   readonly #options: AutosaveOptions<Doc>
 
@@ -68,6 +74,7 @@ export class Autosave<Doc> {
   readonly overwrite = async (): Promise<void> => {
     if (this.#state.status !== 'conflict') return
     this.#revision = this.#state.current.revision
+    this.#unconfirmed.clear()
     this.#setState({ status: 'saving' })
     await this.flush()
   }
@@ -78,13 +85,23 @@ export class Autosave<Doc> {
     const { current } = this.#state
     this.#revision = current.revision
     this.#pending = null
+    this.#unconfirmed.clear()
     this.#setState({ status: 'saved' })
     return current.document
+  }
+
+  /** Drops what is not saved yet. A request that is already on its way cannot be called back. */
+  readonly discard = (): void => {
+    clearTimeout(this.#timer)
+    this.#generation++
+    this.#pending = null
+    this.#setState({ status: 'saved' })
   }
 
   async #run(): Promise<void> {
     while (this.#pending && this.#state.status !== 'conflict') {
       const attempt = this.#pending
+      const generation = this.#generation
       this.#pending = null
       this.#setState({ status: 'saving' })
       try {
@@ -92,11 +109,21 @@ export class Autosave<Doc> {
         const result = await this.#options.save(attempt.document, this.#revision)
         if (result.status === 'saved') {
           this.#revision = result.revision
+          this.#unconfirmed.clear()
+        } else if (generation !== this.#generation) {
+          continue
+        } else if (this.#isOwn(result.current.document, attempt.document)) {
+          // An earlier attempt was saved after all, only its answer got lost.
+          this.#revision = result.current.revision
+          this.#unconfirmed.clear()
+          if (!this.#isSame(result.current.document, attempt.document)) this.#pending ??= attempt
         } else {
           this.#pending ??= attempt
           this.#setState({ status: 'conflict', current: result.current })
         }
       } catch (error) {
+        if (generation !== this.#generation) continue
+        this.#unconfirmed.add(attempt.document)
         // Newer changes made in the meantime replace the failed ones.
         this.#pending ??= attempt
         this.#setState({ status: 'error', error })
@@ -104,6 +131,14 @@ export class Autosave<Doc> {
       }
     }
     if (this.#state.status === 'saving') this.#setState({ status: 'saved' })
+  }
+
+  #isSame(a: Doc, b: Doc): boolean {
+    return (this.#options.isSame ?? Object.is)(a, b)
+  }
+
+  #isOwn(document: Doc, attempted: Doc): boolean {
+    return [attempted, ...this.#unconfirmed].some((sent) => this.#isSame(document, sent))
   }
 
   #setState(state: AutosaveState<Doc>): void {

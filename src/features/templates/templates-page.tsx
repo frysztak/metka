@@ -23,7 +23,7 @@ export function TemplatesPage() {
   const navigate = route.useNavigate()
   const { settings } = useSettings()
   const { createFromTemplate, isDisabled } = useCreateLabel()
-  const { printer, roll, candidates } = usePrinterRoll()
+  const { printer, roll } = usePrinterRoll()
   const [search, setSearch] = useState('')
   const [onlyFitting, setOnlyFitting] = useState(false)
   // The roll can disappear while the filter is on.
@@ -34,7 +34,7 @@ export function TemplatesPage() {
   const templates = filterTemplates({
     search,
     ...(category ? { category } : {}),
-    ...(isFiltered ? { rolls: candidates } : {}),
+    ...(isFiltered ? { roll } : {}),
   })
 
   return (

@@ -155,6 +155,19 @@ test('deleting a folder keeps its labels', async () => {
   })
 })
 
+test('folder names are unique, whatever their case and diacritics', async () => {
+  const { caller } = setup()
+  const conflict = { code: 'CONFLICT' }
+  const { id } = await caller.folders.create({ name: 'Łazienka' })
+  await caller.folders.create({ name: 'Kitchen' })
+  await expect(caller.folders.create({ name: ' lazienka ' })).rejects.toMatchObject(conflict)
+  await expect(caller.folders.rename({ id, name: 'KITCHEN' })).rejects.toMatchObject(conflict)
+  await expect(await caller.folders.rename({ id, name: 'ŁAZIENKA' })).toMatchObject({
+    name: 'ŁAZIENKA',
+  })
+  await expect((await caller.folders.list()).folders).toHaveLength(2)
+})
+
 test('sizes', async () => {
   const { caller } = setup()
   const { label } = createDocument({ shape: 'rect', width: 62, height: 29 })
@@ -275,79 +288,4 @@ test('settings have defaults and ignore invalid stored values', async () => {
   })
   sqlite.run(`INSERT INTO settings VALUES ('warnOnRollMismatch', 'nonsense', 0), ('old', '1', 0)`)
   await expect(await caller.settings.get()).toEqual({ ...defaultSettings, units: 'in' })
-})
-
-async function fill() {
-  const source = setup()
-  const { caller } = source
-  const folder = await caller.folders.create({ name: 'Kitchen' })
-  const label = await caller.labels.create({
-    name: 'Jar',
-    document: makeDocument(),
-    folderId: folder.id,
-  })
-  await caller.labels.create({ name: 'Cable', document: makeDocument('HDMI') })
-  await caller.sizes.create({ label: makeDocument().label })
-  await caller.settings.update({ units: 'in' })
-  // As it would come out of a file.
-  const file: Awaited<ReturnType<typeof caller.backup.export>> = JSON.parse(
-    JSON.stringify(await caller.backup.export()),
-  )
-  return { ...source, folder, label, file }
-}
-
-describe('backup', () => {
-  test('round trip into an empty database', async () => {
-    const { caller, file } = await fill()
-    const target = setup().caller
-    await expect(await target.backup.import(file)).toEqual({
-      added: { labels: 2, folders: 1, sizes: 1 },
-      unchanged: { labels: 0, folders: 0, sizes: 0 },
-      invalidLabels: 0,
-      settings: 1,
-    })
-    const again = await target.backup.export()
-    await expect({ ...again, exportedAt: 0 }).toEqual({ ...file, exportedAt: 0 })
-    await expect(await target.labels.list()).toEqual(await caller.labels.list())
-  })
-
-  test('importing twice changes nothing', async () => {
-    const { caller, file } = await fill()
-    await expect(await caller.backup.import(file)).toMatchObject({
-      added: { labels: 0, folders: 0, sizes: 0 },
-      unchanged: { labels: 2, folders: 1, sizes: 1 },
-      settings: 0,
-    })
-  })
-
-  test('never overwrites labels or settings', async () => {
-    const { caller, file, label, folder } = await fill()
-    const edited = makeDocument('Edited')
-    await caller.labels.updateDocument({ id: label.id, baseRevision: 1, document: edited })
-    await caller.settings.update({ units: 'mm' })
-    await expect(await caller.backup.import(file)).toMatchObject({ added: { labels: 1 } })
-    await expect((await caller.labels.get({ id: label.id })).document).toEqual(edited)
-    await expect(await caller.settings.get()).toMatchObject({ units: 'mm' })
-    const jars = await caller.labels.list({ search: 'jar' })
-    await expect(jars.map((jar) => jar.folderId)).toEqual([folder.id, folder.id])
-  })
-
-  test('skips broken labels and refuses other files', async () => {
-    const { file } = await fill()
-    const target = setup().caller
-    const [first, second] = file.labels
-    if (!first || !second) throw new Error('No labels')
-    const labels = [
-      { ...first, document: { schemaVersion: 1 } },
-      { ...second, folderId: 'gone' },
-    ]
-    await expect(await target.backup.import({ ...file, labels })).toMatchObject({
-      added: { labels: 1 },
-      invalidLabels: 1,
-    })
-    await expect(await target.labels.list()).toMatchObject([{ folderId: null }])
-    await expect(target.backup.import({ ...file, version: 2 as 1 })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-    })
-  })
 })

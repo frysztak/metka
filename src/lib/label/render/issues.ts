@@ -5,6 +5,7 @@ import { getIconPaths } from '../icons'
 import { isTextLike, type LabelDocument, type LabelElement } from '../schema'
 import { getCanvasSize } from '../size'
 import { getLoadedImage } from './images'
+import { findCrowdedCodes } from './quiet-zone'
 import { layoutBarcode, layoutQr } from './scene'
 import { layoutText, type TextMeasurer } from './text-layout'
 
@@ -15,7 +16,11 @@ export type IssueCode =
   /** Codes at other than right angles have ragged edges and scan badly. */
   | 'code-tilted'
   | 'text-overflow'
+  /** Something is too close to the code, or it is too close to the edge. */
+  | 'code-crowded'
   | 'image-broken'
+  /** It cannot be drawn at all. */
+  | 'element-broken'
   | 'icon-unknown'
   /** A part is beyond the edge of the label. */
   | 'outside-label'
@@ -35,10 +40,19 @@ export interface IssueOptions extends ContentContext {
 
 /** Everything that would keep a label from printing as intended. Hidden elements are ignored. */
 export function getLabelIssues(document: LabelDocument, options: IssueOptions): LabelIssue[] {
+  const crowded = findCrowdedCodes(document, options)
+  const getCodes = (element: LabelElement): IssueCode[] => {
+    try {
+      const codes = getElementIssues(document, element, options)
+      return crowded.has(element.id) ? [...codes, 'code-crowded'] : codes
+    } catch {
+      return ['element-broken']
+    }
+  }
   return document.elements.flatMap((element) =>
     element.hidden
       ? []
-      : getElementIssues(document, element, options).map((code): LabelIssue => ({
+      : getCodes(element).map((code): LabelIssue => ({
           elementId: element.id,
           code,
           severity: isWarning(code) ? 'warning' : 'error',
@@ -47,7 +61,10 @@ export function getLabelIssues(document: LabelDocument, options: IssueOptions): 
 }
 
 const isWarning = (code: IssueCode) =>
-  code === 'code-tilted' || code === 'text-overflow' || code === 'outside-label'
+  code === 'code-tilted' ||
+  code === 'code-crowded' ||
+  code === 'text-overflow' ||
+  code === 'outside-label'
 
 function getElementIssues(
   document: LabelDocument,

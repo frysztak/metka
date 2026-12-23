@@ -1,19 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
 import { getDb } from '@/server/db/client'
-import { appRouter } from '@/server/trpc/router'
+import { createTrpcHandler } from '@/server/trpc/handler'
 
-function handle({ request }: { request: Request }) {
-  return fetchRequestHandler({
-    endpoint: '/api/trpc',
-    req: request,
-    router: appRouter,
-    createContext: () => ({ db: getDb() }),
-    onError: ({ path, error }) => {
-      if (error.code === 'INTERNAL_SERVER_ERROR') console.error(`[trpc] ${path ?? '?'}`, error)
-    },
-  })
-}
+const handleTrpc = createTrpcHandler(getDb)
+const handle = ({ request }: { request: Request }) => handleTrpc(request)
 
 export const Route = createFileRoute('/api/trpc/$')({
   server: { handlers: { GET: handle, POST: handle } },
