@@ -527,23 +527,3 @@ test('rests between copies', async () => {
   await print({ copies: 2, copyDelayMs: 80 }).done
   expect((times[1] ?? 0) - (times[0] ?? 0)).toBeGreaterThanOrEqual(75)
 })
-
-describe('a link that breaks inside a label', () => {
-  test.each([true, false])(
-    'reconnecting prints clean labels, whether the printer forgets the image (%p) or not',
-    async (forgetsOnDisconnect) => {
-      const { transport, connection, print } = await setUp({ latencyMs: 2, forgetsOnDisconnect })
-      const job = print({ bitmap: label(200) })
-      await until(() => job.getSnapshot().bytesSent > 5000)
-      transport.simulateDisconnect()
-      expect((await job.done).error?.code).toBe('disconnected')
-      await connection.connect()
-      expect(await print({ copies: 2 }).done).toMatchObject({ outcome: 'completed' })
-      const heights = transport.pages.map((page) => page.bitmap.height)
-      expect(heights).toEqual(forgetsOnDisconnect ? [40, 40] : [200, 40, 40])
-      const reference = await setUp()
-      await reference.print().done
-      expect(transport.pages.at(-2)?.bitmap).toEqual(reference.transport.pages[0]?.bitmap as never)
-    },
-  )
-})

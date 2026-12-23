@@ -10,7 +10,7 @@ export {
   rotateBitmap,
   setDot,
 } from './bitmap'
-export type { ConnectionSnapshot } from './connection'
+export type { ConnectionSnapshot, FinishOptions, OpenPage } from './connection'
 export { PrinterConnection } from './connection'
 export type { DecodedItem, DecodedPage, DecodedParams } from './decoder'
 export { decodePrintStream, PrintStreamDecoder } from './decoder'

@@ -88,6 +88,8 @@ export const printers = sqliteTable(
     bleChunkSize: integer('ble_chunk_size'),
     bleChunkDelayMs: integer('ble_chunk_delay_ms'),
     copyDelayMs: integer('copy_delay_ms'),
+    /** After the connection broke inside a label, complete that before printing anything else. */
+    finishInterrupted: integer('finish_interrupted', { mode: 'boolean' }).notNull().default(true),
     isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
     createdAt: integer('created_at').notNull(),
     lastConnectedAt: integer('last_connected_at'),

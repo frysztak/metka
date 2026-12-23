@@ -44,6 +44,7 @@ const printer: SavedPrinter = {
   bleChunkSize: null,
   bleChunkDelayMs: null,
   copyDelayMs: null,
+  finishInterrupted: true,
   isDefault: true,
   createdAt: 0,
   lastConnectedAt: null,
@@ -140,6 +141,20 @@ describe('print tasks', () => {
     expect(copies()).toEqual([0, 1, 2])
     expect(printed).toEqual(['l1'])
     tasks.dismiss()
+    expect(tasks.getSnapshot()).toBeNull()
+  })
+
+  test('a notice that expires late does not dismiss the next task', async () => {
+    const { tasks } = setUp()
+    const running = tasks.start(createSpec({ copies: 1 }))
+    const id = tasks.getSnapshot()?.id
+    tasks.dismiss(id)
+    expect(tasks.isActive).toBe(true)
+    await running
+    await tasks.start(createSpec({ copies: 1 }))
+    tasks.dismiss(id)
+    expect(tasks.getSnapshot()?.result?.outcome).toBe('completed')
+    tasks.dismiss(tasks.getSnapshot()?.id)
     expect(tasks.getSnapshot()).toBeNull()
   })
 

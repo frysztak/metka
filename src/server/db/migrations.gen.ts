@@ -50,5 +50,13 @@ export const migrations: readonly EmbeddedMigration[] = [
     "statements": [
       "ALTER TABLE `printers` ADD `name_is_auto` integer DEFAULT false NOT NULL;"
     ]
+  },
+  {
+    "tag": "0005_printer_finish_interrupted",
+    "createdAt": 1798038985188,
+    "hash": "719fa70f933716d1c69f5dd66e548ae0875f23e4a52f937d09fccb33f6436283",
+    "statements": [
+      "ALTER TABLE `printers` ADD `finish_interrupted` integer DEFAULT true NOT NULL;"
+    ]
   }
 ]

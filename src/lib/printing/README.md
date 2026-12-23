@@ -49,6 +49,7 @@ const result = await job.done // never rejects
 
 if (result.error?.code === 'disconnected') {
   await connection.connect()
+  // Completes the interrupted label first; `job.getSnapshot().finishing` is the progress of that.
   connection.print({ bitmap, copies: result.remainingCopies })
 }
 ```
@@ -78,6 +79,57 @@ transport.simulate({ paperOut: true }) // coverOpen, batteryPercent, loadedLabel
 
 It accepts any driver. Label size detection only works with `virtualPrinter`; no real driver has it.
 
+## After an interrupted label
+
+`GS v 0` announces how many bytes of image follow. If the link ends before all of them have arrived, the
+printer either **keeps** the image and takes whatever comes next for the rest of it (the next label
+disappears in it), or it **discards** it. No source says which printer does what, and the browser does not
+say how much of the data it had accepted was still on its way. So the app does not estimate:
+
+1. While a page is under way, `connection.openPage` holds the size of its largest raster block. It stays after
+   any end of the connection, wanted or not, until the page is known to be complete. That includes the
+   32 s a dead Bluetooth link can go unnoticed after the last byte, unless the printer has reported the page
+   as printed or the user disconnected at rest.
+2. Every job starts with `finishOpenPage()`, or the app calls it because the user asked for it. It sends one full
+   block of zeros plus 8 more for a header that was torn apart, then the footer of the driver, and waits for the
+   printer, at most the time a label takes plus 3 s. The zeros complete whatever block the printer is in; the
+   blocks after it are not sent.
+3. No status is requested before that, because the query would end up in the image. Nothing is sent on
+   connecting either: it may feed paper, so the app shows the interrupted label and a button instead.
+4. The interrupted copy is printed again from its beginning.
+
+**The assumption**: surplus zeros arrive outside of a command and are skipped, as no ESC/POS command starts with
+`NUL`. UNVERIFIED on any printer.
+
+| Printer                                                  | Kept the image                                                                                                                    | Discarded it                                                                                     |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| M110, M120, M220, M221, M421 (`1F F0 05 00 1F F0 03 00`) | One label comes out, white from where the data stopped. The feed ends at the next gap, so the next label is in place              | Only the feed to the next gap: up to one blank label (50 × 30 mm: about 33 mm of the roll)       |
+| M220, alternative commands (`ESC J 32`)                  | The same label, then 4 mm of feed as after every label                                                                            | 4 mm of feed. The next label may start 4 mm too low, unless the printer looks for the gap itself |
+| D30 (`ESC d 0`)                                          | The label comes out, white from where the data stopped                                                                            | Nothing is fed                                                                                   |
+| M02, M02 Pro, M02S (`ESC d 2`), T02 (`ESC d 4`)          | The rest of the current block, at most 255 rows (32 mm at 203 dpi, 22 mm at 300 dpi), then 2 or 4 lines. Later blocks are missing | 2 or 4 lines of blank tape                                                                       |
+| Generic ESC/POS (`ESC d 3`)                              | The rest of the current block, at most 255 rows, then 3 lines                                                                     | 3 blank lines                                                                                    |
+
+Time to send the zeros over Bluetooth with the default pacing (128 bytes every 20 ms; the app shows about
+a quarter more, because writing takes time, too):
+
+|                           | 50 × 30 mm          | Longest label (300 mm) |
+| ------------------------- | ------------------- | ---------------------- |
+| M220, M221                | 17,280 bytes, 2.7 s | 172,656 bytes, 27 s    |
+| M110, M120                | 11,520 bytes, 1.8 s | 115,104 bytes, 18 s    |
+| M421                      | 24,960 bytes, 3.9 s | 249,392 bytes, 39 s    |
+| D30                       | 3,600 bytes, 0.6 s  | 35,970 bytes, 5.6 s    |
+| M02, T02, generic ESC/POS | 11,520 bytes, 1.8 s | 12,240 bytes, 1.9 s    |
+| M02S, M02 Pro             | 18,360 bytes, 2.9 s | 18,360 bytes, 2.9 s    |
+
+If a printer turns out to behave differently, turn off "Complete interrupted labels" in its advanced settings
+(`connection.setFinishesInterrupted(false)`). The app then prints the outstanding labels right away. The first job after
+that is never `confirmed`, because a printer that kept the image swallows its beginning.
+
+To find out what a printer does: print a long label, switch Bluetooth off on the computer in the middle of it, connect
+and print again. An extra blank label means it discards the image; a label that is white at the end means it keeps it.
+
+The app remembers open pages per device in the browser (`features/print/open-pages.ts`).
+
 ## Adding a driver
 
 1. Create `drivers/<vendor>-<family>.ts` exporting a `PrinterDriver`. `encode` is a generator of `EncodedSegment`s;
@@ -95,26 +147,26 @@ A new kind of connection extends `BaseTransport` (`open`, `close`, `writeChunk`)
 
 "Reference" is [phomemo-tools](https://github.com/vivier/phomemo-tools), "others" are independent projects cited in the code.
 
-|                                                                    | Status                                                                                                                                                        |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M110–M221 commands, media types, speed 1–5, density 1–15           | Reference, incl. captures of the vendor software                                                                                                              |
-| M220: whole label in a single raster block                         | Reference (issue 13)                                                                                                                                          |
-| 203 dpi (M220)                                                     | Reference and manual                                                                                                                                          |
-| M220 head: 576 dots                                                | Others; measured on the M221. The manual only says 20–75 mm                                                                                                   |
-| M220 roll position                                                 | **Depends on the hardware revision**: older right, newer center (default)                                                                                     |
-| M220 longest label                                                 | UNVERIFIED; one report of nothing beyond 100 mm over USB                                                                                                      |
-| M421 head width                                                    | UNVERIFIED guess (832 dots)                                                                                                                                   |
-| BLE service `ff00`, write `ff02`, notify `ff03`; 128 bytes / 20 ms | Others, reported working on an M220. Not in the reference                                                                                                     |
-| Pauses between M-family commands                                   | Others                                                                                                                                                        |
-| Status frames, "page printed" (`1A 0F 0C`)                         | Others, observed on an M02 Pro. UNVERIFIED on the M220                                                                                                        |
-| Cover open = `1A 05 99`                                            | UNVERIFIED: two sources agree, a third says the opposite                                                                                                      |
-| M02 / T02 commands                                                 | Reference; M02 Pro also verified by others                                                                                                                    |
-| M02S head width                                                    | UNVERIFIED, assumed equal to the M02 Pro                                                                                                                      |
-| D30 image                                                          | Reference and others; density (`ESC 7`) and maximum width UNVERIFIED                                                                                          |
-| USB ids                                                            | `0493:b002` M02, `0493:8760` M110: reference. `0483:5740` M110/M220: `lsusb` dumps, shared with other devices                                                 |
-| Status replies over USB                                            | UNVERIFIED                                                                                                                                                    |
-| Bluetooth drops inside an image                                    | UNVERIFIED: the image is completed with zeros after reconnecting. No source says what the printers do; if it was dropped, the footer may feed one blank label |
-| Generic ESC/POS                                                    | Standard commands; UNVERIFIED on any device                                                                                                                   |
+|                                                                    | Status                                                                                                        |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| M110–M221 commands, media types, speed 1–5, density 1–15           | Reference, incl. captures of the vendor software                                                              |
+| M220: whole label in a single raster block                         | Reference (issue 13)                                                                                          |
+| 203 dpi (M220)                                                     | Reference and manual                                                                                          |
+| M220 head: 576 dots                                                | Others; measured on the M221. The manual only says 20–75 mm                                                   |
+| M220 roll position                                                 | **Depends on the hardware revision**: older right, newer center (default)                                     |
+| M220 longest label                                                 | UNVERIFIED; one report of nothing beyond 100 mm over USB                                                      |
+| M421 head width                                                    | UNVERIFIED guess (832 dots)                                                                                   |
+| BLE service `ff00`, write `ff02`, notify `ff03`; 128 bytes / 20 ms | Others, reported working on an M220. Not in the reference                                                     |
+| Pauses between M-family commands                                   | Others                                                                                                        |
+| Status frames, "page printed" (`1A 0F 0C`)                         | Others, observed on an M02 Pro. UNVERIFIED on the M220                                                        |
+| Cover open = `1A 05 99`                                            | UNVERIFIED: two sources agree, a third says the opposite                                                      |
+| M02 / T02 commands                                                 | Reference; M02 Pro also verified by others                                                                    |
+| M02S head width                                                    | UNVERIFIED, assumed equal to the M02 Pro                                                                      |
+| D30 image                                                          | Reference and others; density (`ESC 7`) and maximum width UNVERIFIED                                          |
+| USB ids                                                            | `0493:b002` M02, `0493:8760` M110: reference. `0483:5740` M110/M220: `lsusb` dumps, shared with other devices |
+| Status replies over USB                                            | UNVERIFIED                                                                                                    |
+| Skipping stray `NUL` bytes, state after a lost link                | UNVERIFIED, no source for either. See [After an interrupted label](#after-an-interrupted-label)               |
+| Generic ESC/POS                                                    | Standard commands; UNVERIFIED on any device                                                                   |
 
 ### First print on a real M220
 

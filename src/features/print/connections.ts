@@ -4,6 +4,7 @@ import {
   type DiscoveredPrinter,
   type DriverConfig,
   type DriverRegistry,
+  type OpenPage,
   type PrinterDriver,
   PrinterConnection,
   type PrinterStatus,
@@ -15,6 +16,7 @@ import {
   withAbort,
 } from '@/lib/printing'
 import type { AppRouter } from '@/server/trpc/router'
+import { OpenPages, type OpenPageStorage } from './open-pages'
 
 export type SavedPrinter = inferRouterOutputs<AppRouter>['printers']['list'][number]
 export type PrinterInput = inferRouterInputs<AppRouter>['printers']['upsert']
@@ -27,6 +29,15 @@ export interface PrinterLink {
   status: PrinterStatus
   /** Why the last attempt to connect failed. */
   error: PrintError | null
+  /** A label was interrupted, and the printer may still wait for the rest of it. */
+  unfinished: UnfinishedLabel | null
+}
+
+export interface UnfinishedLabel {
+  /** How long completing it takes. */
+  estimateMs: number
+  /** From 0 to 1 while that is happening. */
+  progress: number | null
 }
 
 export interface ConnectionsSnapshot {
@@ -52,6 +63,8 @@ export interface ConnectionsOptions {
   virtualTransport?: VirtualTransport
   /** Where the printer used last in this browser is remembered. */
   memory?: { load: () => string | null; save: (id: string | null) => void }
+  /** Where printers with an interrupted label are remembered. */
+  openPageStorage?: OpenPageStorage
   /** How long connecting may take, not counting the chooser. */
   connectTimeoutMs?: number
 }
@@ -87,6 +100,7 @@ export const OFFLINE_LINK: PrinterLink = {
   lost: false,
   status: {},
   error: null,
+  unfinished: null,
 }
 
 const getDriverKey = (printer: Pick<SavedPrinter, 'driverId' | 'driverConfig'>) =>
@@ -113,12 +127,21 @@ function describeDevice(device: DiscoveredPrinter): Partial<PrinterInput> {
       }
 }
 
-function applyPacing(connection: PrinterConnection, printer: SavedPrinter): void {
+function applyTuning(connection: PrinterConnection, printer: SavedPrinter): void {
+  connection.setFinishesInterrupted(printer.finishInterrupted)
   if (printer.transport !== 'bluetooth') return
   connection.transport.setPacing({
     chunkSize: printer.bleChunkSize ?? undefined,
     chunkDelayMs: printer.bleChunkDelayMs ?? undefined,
   })
+}
+
+/** Not the label that is being printed. */
+function getUnfinished(connection: PrinterConnection): UnfinishedLabel | null {
+  const { openPage, finishing } = connection.getSnapshot()
+  if (!openPage || !connection.finishesInterrupted) return null
+  if (connection.isPrinting && finishing === null) return null
+  return { estimateMs: connection.finishEstimateMs, progress: finishing }
 }
 
 /**
@@ -132,10 +155,12 @@ export class PrinterConnections {
   readonly #attempts = new Map<string, Attempt>()
   readonly #errors = new Map<string, PrintError>()
   readonly #listeners = new Set<() => void>()
+  readonly #openPages: OpenPages
   #snapshot: ConnectionsSnapshot = { links: new Map(), selectedId: null }
 
   constructor(options: ConnectionsOptions) {
     this.#options = options
+    this.#openPages = new OpenPages(options.openPageStorage)
     this.virtualTransport = options.virtualTransport ?? new VirtualTransport()
     this.#snapshot = { links: new Map(), selectedId: options.memory?.load() ?? null }
   }
@@ -190,7 +215,7 @@ export class PrinterConnections {
       current?.connection.getSnapshot().state === 'connected' &&
       current.driverKey === driverKey
     ) {
-      applyPacing(current.connection, printer)
+      applyTuning(current.connection, printer)
       if (!silent) this.select(printer.id)
       return Promise.resolve(current.connection)
     }
@@ -260,7 +285,7 @@ export class PrinterConnections {
     const driver = this.getDriver(printer)
     if (!driver) throw new PrintError('no-compatible-interface', `No driver ${printer.driverId}`)
     const { connection, device } = await this.#prepareEntry(printer, driver, options)
-    applyPacing(connection, printer)
+    applyTuning(connection, printer)
     await this.#openLink(connection, options.signal)
     if (!options.silent) this.select(printer.id)
     // Printing works without this, for example while the server is unreachable.
@@ -294,8 +319,8 @@ export class PrinterConnections {
     const transport = device?.createTransport(driver) ?? this.virtualTransport
     await known?.connection.disconnect()
     const connection = new PrinterConnection(transport, driver)
-    // Another connection, but the same printer.
-    connection.openPage = known?.connection.openPage ?? null
+    const openPage = this.#openPages.find(printer.id, device)
+    if (openPage) connection.restoreOpenPage(openPage)
     return this.#adopt(printer, { connection, device })
   }
 
@@ -334,6 +359,8 @@ export class PrinterConnections {
   ): Promise<SavedPrinter> {
     const { driver, config = null } = model
     const connection = new PrinterConnection(device.createTransport(driver), driver)
+    const openPage = this.#openPages.find(null, device)
+    if (openPage) connection.restoreOpenPage(openPage)
     await this.#openLink(connection, signal)
     return this.#saveNew({ connection, device }, driver, {
       separate,
@@ -349,6 +376,8 @@ export class PrinterConnections {
     // Its only transport may already belong to a connection.
     await this.virtualTransport.disconnect()
     const connection = new PrinterConnection(this.virtualTransport, driver)
+    const openPage = this.#openPages.find(null, null)
+    if (openPage) connection.restoreOpenPage(openPage)
     await connection.connect()
     return this.#saveNew({ connection, device: null }, driver, { transport: 'virtual', name })
   }
@@ -365,7 +394,9 @@ export class PrinterConnections {
       await link.connection.disconnect()
       throw error
     }
+    this.#openPages.claim(printer.id, link.device)
     this.#adopt(printer, link)
+    applyTuning(link.connection, printer)
     this.#errors.delete(printer.id)
     this.select(printer.id)
     return printer
@@ -387,22 +418,55 @@ export class PrinterConnections {
     await this.#entries.get(id)?.connection.disconnect()
   }
 
-  /** Drops everything known about a printer that was removed. */
+  /** Completes an interrupted label, which may feed a blank one. A failure is shown with the printer. */
+  async finishLabel(id: string): Promise<void> {
+    const connection = this.#entries.get(id)?.connection
+    if (!connection || connection.isPrinting) return
+    this.#errors.delete(id)
+    try {
+      await connection.finishOpenPage()
+      await connection.refreshStatus()
+    } catch (error) {
+      this.#errors.set(id, toPrintError(error, 'write-failed'))
+      this.#update()
+    }
+  }
+
+  /** Call after the tuning of a printer was changed. */
+  applyTuning(printer: SavedPrinter): void {
+    const connection = this.#entries.get(printer.id)?.connection
+    if (!connection) return
+    applyTuning(connection, printer)
+    this.#update()
+  }
+
+  /** Drops everything known about a printer that was removed, except for a label it is waiting for. */
   async forget(id: string): Promise<void> {
     const entry = this.#entries.get(id)
+    // First, because that may interrupt a label.
+    await entry?.connection.disconnect()
+    this.#openPages.release(id)
     this.#entries.delete(id)
     this.#errors.delete(id)
     const wasSelected = this.#snapshot.selectedId === id
     if (wasSelected) this.#options.memory?.save(null)
     this.#update(wasSelected ? { selectedId: null } : {})
-    await entry?.connection.disconnect()
   }
 
   #adopt(printer: SavedPrinter, link: Pick<Entry, 'connection' | 'device'>): Entry {
     const entry: Entry = { ...link, driverKey: getDriverKey(printer) }
     this.#entries.set(printer.id, entry)
+    let openPage: OpenPage | null = null
+    const followOpenPage = () => {
+      if (entry.connection.openPage === openPage) return
+      openPage = entry.connection.openPage
+      this.#openPages.set(printer.id, link.device, openPage)
+    }
+    followOpenPage()
     entry.connection.subscribe(() => {
-      if (this.#entries.get(printer.id) === entry) this.#update()
+      if (this.#entries.get(printer.id) !== entry) return
+      followOpenPage()
+      this.#update()
     })
     return entry
   }
@@ -411,14 +475,15 @@ export class PrinterConnections {
     const ids = new Set([...this.#entries.keys(), ...this.#attempts.keys(), ...this.#errors.keys()])
     const links = new Map<string, PrinterLink>()
     for (const id of ids) {
-      const { state, lost, status } =
-        this.#entries.get(id)?.connection.getSnapshot() ?? OFFLINE_LINK
+      const connection = this.#entries.get(id)?.connection
+      const { state, lost, status } = connection?.getSnapshot() ?? OFFLINE_LINK
       links.set(id, {
         // Also while the chooser is open or the browser is asked for permitted devices.
         state: this.#attempts.has(id) && state === 'disconnected' ? 'connecting' : state,
         lost,
         status,
         error: this.#errors.get(id) ?? null,
+        unfinished: connection ? getUnfinished(connection) : null,
       })
     }
     this.#snapshot = { ...this.#snapshot, ...change, links }

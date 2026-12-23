@@ -134,8 +134,9 @@ export class PrintTasks {
     this.#job?.ignoreStatus()
   }
 
-  dismiss(): void {
-    if (this.isActive) return
+  /** With an `id` only if that is still the current task. */
+  dismiss(id = this.#task?.id): void {
+    if (!this.#task || this.isActive || this.#task.id !== id) return
     this.#task = null
     this.#emit()
   }

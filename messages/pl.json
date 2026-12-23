@@ -912,5 +912,14 @@
   "editor_icons_nature": "Przyroda",
   "editor_position_rotated": "X i Y to krawędzie obróconego elementu. S i W to jego wymiary przed obrotem.",
   "editor_server_unwritable": "Serwer nie może teraz niczego zapisać. Sprawdź wolne miejsce na jego dysku i uprawnienia do plików. Możesz dalej edytować, zmiany zapiszą się, gdy tylko znów będzie to możliwe. Nie zamykaj tej strony.",
-  "editor_server_error": "Zapis nie udał się z powodu błędu serwera. Kolejne próby nastąpią automatycznie. Możesz dalej edytować, ale nie zamykaj tej strony."
+  "editor_server_error": "Zapis nie udał się z powodu błędu serwera. Kolejne próby nastąpią automatycznie. Możesz dalej edytować, ale nie zamykaj tej strony.",
+  "print_finishing_title": "Kończenie przerwanej etykiety",
+  "print_finishing_hint": "Może wyjść częściowo pusta etykieta.",
+  "print_unfinished_hint": "Najpierw zostanie dokończona przerwana etykieta, więc może wyjść częściowo pusta.",
+  "print_unfinished_hint_time": "Najpierw zostanie dokończona przerwana etykieta, co potrwa około {count} s. Może wyjść częściowo pusta.",
+  "printers_unfinished_title": "Drukowanie etykiety zostało przerwane",
+  "printers_unfinished_status": "Do czasu jej dokończenia drukarka nie poda stanu baterii ani etykiet.",
+  "printers_unfinished_action": "Dokończ teraz",
+  "printers_finish_interrupted": "Kończ przerwane etykiety",
+  "printers_finish_interrupted_hint": "Wyłącz, jeśli po utracie połączenia i ponownym drukowaniu wychodzi dodatkowa etykieta albo nie wychodzi żadna."
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useSettings } from '@/lib/use-settings'
+import { PrintAnnouncer } from './print-announcer'
 import { BatteryNotice, DoneNotice, PrintTaskCard } from './print-notices'
-import { connections } from './session'
+import { connections, printTasks } from './session'
 import type { PrintTask } from './tasks'
 import { toastClassName, Unobtrusive } from './unobtrusive'
 import { usePrinters, usePrintTask } from './use-printers'
@@ -19,7 +20,7 @@ const SILENT_CONNECT_MS = 15_000
 export function PrintRuntime() {
   useReconnect()
   useTaskToasts()
-  return null
+  return <PrintAnnouncer />
 }
 
 /** Connects to the printer used last when the app opens, if the browser allows it without a click. */
@@ -91,14 +92,16 @@ function useTaskToasts() {
     const toastId = `print-${id}-result`
     toast.custom(
       () => (
-        <Unobtrusive>
+        <Unobtrusive lifetimeMs={DONE_MS} onExpire={() => printTasks.dismiss(id)}>
           <DoneNotice task={finished} onClose={() => toast.dismiss(toastId)} />
         </Unobtrusive>
       ),
       {
         className: toastClassName,
         id: toastId,
-        duration: DONE_MS,
+        duration: Infinity,
+        // Swiped away.
+        onDismiss: () => printTasks.dismiss(id),
       },
     )
     // Makes room for the next task, and for the buttons of the print dialog.
@@ -110,16 +113,17 @@ function useTaskToasts() {
   useEffect(() => {
     const percent = latest.current?.batteryPercent
     if (!hasLowBattery || percent === null || percent === undefined) return
+    const toastId = `print-${id}-battery`
     toast.custom(
       () => (
-        <Unobtrusive>
+        <Unobtrusive lifetimeMs={BATTERY_MS} onExpire={() => toast.dismiss(toastId)}>
           <BatteryNotice percent={percent} />
         </Unobtrusive>
       ),
       {
         className: toastClassName,
-        id: `print-${id}-battery`,
-        duration: BATTERY_MS,
+        id: toastId,
+        duration: Infinity,
       },
     )
   }, [id, hasLowBattery])

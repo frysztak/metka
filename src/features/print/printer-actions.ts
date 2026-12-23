@@ -20,6 +20,7 @@ export async function saveSettings(
     const saved = await updatePrinter(printer, changes)
     if (changes.driverId !== undefined || changes.driverConfig !== undefined)
       await connections.applyModel(saved)
+    if (changes.finishInterrupted !== undefined) connections.applyTuning(saved)
   } catch (error) {
     // A failed connection is shown with the printer.
     if (!isPrintError(error)) toast.error(m.printers_save_failed())

@@ -1,5 +1,14 @@
-import { usePrinters } from './use-printers'
 import type { Roll } from './rolls'
+import { type PrinterView, usePrinters } from './use-printers'
+
+export { AddPrinterPanel } from './add-printer-panel'
+export { CustomRollDialog } from './custom-roll-dialog'
+export { saveSettings } from './printer-actions'
+export { StateDot } from './printer-status'
+export { getRollKey, getRollPresets, type Roll, toRoll } from './rolls'
+export { getPrinterStateText } from './texts'
+export { touchTargets } from './touch'
+export { type PrinterView, usePrinters } from './use-printers'
 
 /**
  * Contract between the print feature and the rest of the app. Owned by the print feature;
@@ -11,6 +20,12 @@ export interface ActivePrinterInfo {
   name: string
   /** Always true for system printers. */
   connected: boolean
+  /** With `getPrinterStateText` in words, with `StateDot` as a colour. */
+  state: PrinterView['state']
+  /** Why it cannot print although it is connected. */
+  problem: PrinterView['problem']
+  /** Prints through the dialog of the browser. */
+  isSystem: boolean
   batteryPercent: number | null
   /**
    * Roll the user chose (or the printer reported) for this printer, in mm. Sizes as in
@@ -42,12 +57,15 @@ export interface ActivePrinterInfo {
 export function useActivePrinter(): ActivePrinterInfo | null {
   const { active } = usePrinters()
   if (!active) return null
-  const { printer, driver, state, status, loaded } = active
+  const { printer, driver, state, problem, isSystem, status, loaded } = active
   const isConnected = state === 'connected'
   return {
     id: printer.id,
     name: printer.name,
     connected: isConnected,
+    state,
+    problem,
+    isSystem,
     batteryPercent: isConnected ? (status.batteryPercent ?? null) : null,
     roll: loaded.roll && {
       widthMm: loaded.roll.width,

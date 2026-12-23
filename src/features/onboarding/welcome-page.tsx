@@ -5,12 +5,19 @@ import { RadioGroup } from '@base-ui/react/radio-group'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { LogoMark } from '@/components/layout/logo'
 import { Button } from '@/components/ui/button'
-import { AddPrinterPanel } from '@/features/print/add-printer-panel'
-import { CustomRollDialog } from '@/features/print/custom-roll-dialog'
-import { saveSettings } from '@/features/print/printer-actions'
-import { getRollKey, getRollPresets, type Roll, toRoll } from '@/features/print/rolls'
-import { touchTargets } from '@/features/print/touch'
-import { type PrinterView, usePrinters } from '@/features/print/use-printers'
+import {
+  AddPrinterPanel,
+  CustomRollDialog,
+  getPrinterStateText,
+  getRollKey,
+  getRollPresets,
+  type PrinterView,
+  type Roll,
+  saveSettings,
+  toRoll,
+  touchTargets,
+  usePrinters,
+} from '@/features/print/api'
 import { getSizeName } from '@/lib/label/names'
 import { defaultSettings } from '@/lib/settings'
 import { queryClient, trpc } from '@/lib/trpc'
@@ -179,11 +186,7 @@ function ConnectPrinter(props: {
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="text-[15px] font-medium break-words">{active.printer.name}</span>
               <span className="text-[13px] text-muted-foreground">
-                {active.isSystem
-                  ? m.printers_state_system()
-                  : active.state === 'connected'
-                    ? m.printers_state_connected()
-                    : m.printers_state_disconnected()}
+                {getPrinterStateText(active)}
               </span>
             </span>
             {active.state === 'connected' && (

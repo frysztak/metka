@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { formatDimensions } from '@/lib/label'
 import { getSizeName } from '@/lib/label/names'
-import type { PrintError, PrintWarning } from '@/lib/printing'
+import type { PrintError } from '@/lib/printing'
 import { useSettings } from '@/lib/use-settings'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
@@ -24,16 +24,18 @@ import { CompactNotice, Notice } from './notice'
 import { rollFromSize } from './rolls'
 import { saveSettings } from './printer-actions'
 import { printTasks } from './session'
+import { getRetryText, getTaskTitle, getUnfinishedText, getWarningTexts } from './task-texts'
 import type { PrintTask } from './tasks'
 import { getErrorText } from './texts'
 import { touchTargets } from './touch'
 import { TASK_DOCK_PROPS } from './unobtrusive'
-import { usePrintTask } from './use-printers'
+import { usePrinters, usePrintTask } from './use-printers'
 
-function Card(props: { isAlert?: boolean; isCompact?: boolean; children: ReactNode }) {
+/** Not a live region: `PrintAnnouncer` reads out what happens. */
+function Card(props: { isCompact?: boolean; children: ReactNode }) {
   return (
     <div
-      role={props.isAlert ? 'alert' : 'status'}
+      data-print-card
       className={cn(
         touchTargets,
         'flex w-full flex-col rounded-xl font-sans border bg-popover text-popover-foreground shadow-[0_8px_24px_-12px_rgb(0_0_0/.2)]',
@@ -46,30 +48,6 @@ function Card(props: { isAlert?: boolean; isCompact?: boolean; children: ReactNo
 }
 
 const small = 'px-3 text-[13px] max-md:h-10'
-
-/** What the task is doing or what became of it, in a few words. */
-export function getTaskTitle(task: PrintTask): string {
-  const { spec, earlierCopies, completedCopies, result, job, isCancelling } = task
-  if (result?.outcome === 'completed') return m.print_done({ count: completedCopies })
-  if (result?.outcome === 'cancelled') return m.print_cancelled()
-  if (result?.error?.code === 'disconnected') return m.print_lost_title({ name: spec.printer.name })
-  if (result?.error?.code === 'media-mismatch') return m.print_mismatch_title()
-  if (result) return m.print_failed_title()
-  if (isCancelling) return m.print_cancelling()
-  if (job?.pauseReason)
-    return job.pauseReason === 'cover-open' ? m.print_cover_title() : m.print_paper_title()
-  if (!job || job.state === 'preparing') return m.print_preparing()
-  return m.print_progress({ current: earlierCopies + job.currentCopy, total: spec.copies })
-}
-
-/** Label of the button that prints what is missing. */
-export function getRetryText({ spec, completedCopies, result }: PrintTask): string {
-  const code = result?.error?.code
-  if (code !== 'disconnected' && code !== 'connect-failed') return m.action_retry()
-  return completedCopies > 0
-    ? m.print_reconnect_more({ count: spec.copies - completedCopies })
-    : m.print_reconnect()
-}
 
 /**
  * The task as a part of a page, between its content. Sticks to the edge of the screen if that part is
@@ -110,20 +88,17 @@ export function PrintTaskCard() {
 
 /** Position of the bar: what was sent, over all attempts. */
 function getPercent({ spec, earlierCopies, job }: PrintTask): number {
+  if (job && job.finishing !== null) return Math.round(job.finishing * 100)
   const sent = job && job.bytesTotal > 0 ? (job.bytesSent / job.bytesTotal) * job.copies : 0
   return Math.min(100, Math.round(((earlierCopies + sent) / spec.copies) * 100))
 }
 
-/** What to say instead of the remaining time; the most pressing first. */
-function getWarningText(warnings: readonly PrintWarning[]): string | null {
-  if (warnings.includes('out-of-labels')) return m.print_warning_paper()
-  if (warnings.includes('cover-open')) return m.print_warning_cover()
-  return warnings.includes('overheated') ? m.print_overheated() : null
-}
-
 function ProgressCard({ task }: { task: PrintTask }) {
   const { spec, job, isCancelling } = task
-  const warning = getWarningText(job?.warnings ?? [])
+  // The battery has a notice of its own.
+  const warnings = job?.warnings.filter((warning) => warning !== 'low-battery') ?? []
+  const [warning] = job ? getWarningTexts({ ...task, job: { ...job, warnings } }) : []
+  const isFinishing = job !== null && job.finishing !== null
   const isPreparing = !job || job.state === 'preparing'
   return (
     <Card>
@@ -135,10 +110,11 @@ function ProgressCard({ task }: { task: PrintTask }) {
       >
         <Progress aria-label={m.print_progress_label()} value={getPercent(task)} />
         <div className="flex min-h-8.5 items-center justify-between gap-3">
-          {/* Would be read out every second. */}
-          <span aria-live="off" className="text-[13px] text-muted-foreground">
+          <span className="text-[13px] text-muted-foreground">
             {isCancelling ? (
               m.print_cancelling_hint()
+            ) : isFinishing ? (
+              m.print_finishing_hint()
             ) : warning ? (
               warning
             ) : isPreparing ? null : (
@@ -181,7 +157,7 @@ function PausedCard({ task }: { task: PrintTask }) {
   }
   const isCoverOpen = task.job?.pauseReason === 'cover-open'
   return (
-    <Card isAlert>
+    <Card>
       <Notice
         tone={isCoverOpen ? 'warning' : 'danger'}
         icon={isCoverOpen ? TriangleAlertIcon : DiscIcon}
@@ -220,8 +196,10 @@ function PausedCard({ task }: { task: PrintTask }) {
 
 function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null }) {
   const { settings } = useSettings()
+  const { printers } = usePrinters()
   const { spec, completedCopies } = task
   const { printer } = spec
+  const unfinished = printers.find((view) => view.printer.id === printer.id)?.unfinished
   const kind =
     printer.transport === 'usb' || printer.transport === 'bluetooth' ? printer.transport : null
   const printed = m.print_partly_printed({ count: completedCopies, total: spec.copies })
@@ -242,7 +220,7 @@ function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null
         getLocale(),
       )
     return (
-      <Card isAlert>
+      <Card>
         <Notice
           tone="warning"
           icon={TriangleAlertIcon}
@@ -273,7 +251,7 @@ function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null
   const isLost = error?.code === 'disconnected'
   const canConnect = isLost || error?.code === 'connect-failed'
   return (
-    <Card isAlert>
+    <Card>
       <Notice
         tone="danger"
         icon={
@@ -286,6 +264,11 @@ function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null
             : `${completedCopies > 0 ? `${printed} ` : ''}${error ? getErrorText(error, kind) : ''}`
         }
       >
+        {unfinished && (
+          <p className="text-[13px] leading-normal text-muted-foreground">
+            {getUnfinishedText(unfinished)}
+          </p>
+        )}
         <div className="flex flex-wrap justify-end gap-2">
           {close}
           <Button className={small} onClick={() => void printTasks.retry()}>

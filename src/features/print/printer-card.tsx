@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import { getSizeName } from '@/lib/label/names'
 import { formatNumber, toDisplayUnit, type UnitSystem } from '@/lib/label'
 import { useSettings } from '@/lib/use-settings'
@@ -15,12 +16,13 @@ import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { BusyIcon } from './busy-icon'
-import type { SavedPrinter } from './connections'
+import type { SavedPrinter, UnfinishedLabel } from './connections'
 import { connectPrinter, printTestLabel } from './printer-actions'
 import { StateDot } from './printer-status'
 import type { Roll } from './rolls'
 import { connections } from './session'
-import { formatTimeAgo, getErrorText, getProblemText, getTransportName } from './texts'
+import { getUnfinishedText } from './task-texts'
+import { formatTimeAgo, getErrorText, getPrinterStateText, getTransportName } from './texts'
 import { type PrinterView, usePrintTask } from './use-printers'
 
 export const transportIcons: Record<SavedPrinter['transport'], LucideIcon> = {
@@ -77,13 +79,9 @@ export function PrinterCard({ view, onOpen }: { view: PrinterView; onOpen: () =>
             )}
           >
             <StateDot state="connected" problem={problem} />
-            {problem
-              ? getProblemText(problem)
-              : isSystem
-                ? m.printers_state_system()
-                : printer.transport === 'virtual'
-                  ? m.printers_state_connected()
-                  : m.printers_connected_via({ transport: getTransportName(printer.transport) })}
+            {problem || isSystem || printer.transport === 'virtual'
+              ? getPrinterStateText(view)
+              : m.printers_connected_via({ transport: getTransportName(printer.transport) })}
           </p>
         </div>
         <SettingsButton name={printer.name} onOpen={onOpen} />
@@ -101,6 +99,7 @@ export function PrinterCard({ view, onOpen }: { view: PrinterView; onOpen: () =>
           </div>
         ))}
       </dl>
+      {view.unfinished && <UnfinishedNotice view={view} unfinished={view.unfinished} />}
       {!isSystem && (
         <div className="mt-auto flex gap-2">
           <Button
@@ -114,7 +113,7 @@ export function PrinterCard({ view, onOpen }: { view: PrinterView; onOpen: () =>
           <Button
             variant="outline"
             className="h-11 flex-1 rounded-lg md:h-9 md:rounded-md"
-            disabled={isPrinting}
+            disabled={isPrinting || view.unfinished?.progress != null}
             onClick={() => void connections.disconnect(printer.id)}
           >
             {m.printers_disconnect()}
@@ -132,7 +131,11 @@ function getLastUsedText(time: number): string {
 
 /** A saved printer that is not connected. */
 export function PrinterRow({ view, onOpen }: { view: PrinterView; onOpen: () => void }) {
-  const { printer, driver, state, lost, error } = view
+  const { printer, driver, state, lost, error, unfinished } = view
+  const task = usePrintTask()
+  // Then `PrintAnnouncer` has said it.
+  const isTaskError =
+    task?.result === null ? task.spec.printer.id === printer.id : task?.result.error === error
   const Icon = transportIcons[printer.transport]
   const isConnecting = state === 'connecting'
   const detail = isConnecting
@@ -182,11 +185,61 @@ export function PrinterRow({ view, onOpen }: { view: PrinterView; onOpen: () => 
         )}
       </div>
       {error && !isConnecting && (
-        <p role="alert" className="text-[13px] leading-normal text-destructive">
+        <p
+          role={isTaskError ? undefined : 'alert'}
+          className="text-[13px] leading-normal text-destructive"
+        >
           {getErrorText(error, kind)}
         </p>
       )}
+      {unfinished && !isConnecting && (
+        <p className="text-[13px] leading-normal text-muted-foreground">
+          {m.printers_unfinished_title()}. {getUnfinishedText(unfinished)}
+        </p>
+      )}
     </li>
+  )
+}
+
+/** Nothing comes out of the printer without the user asking for it: completing starts here or with a print. */
+function UnfinishedNotice({
+  view,
+  unfinished,
+}: {
+  view: PrinterView
+  unfinished: UnfinishedLabel
+}) {
+  const { progress } = unfinished
+  const isPrinting = usePrintTask()?.result === null
+  return (
+    <div className="flex flex-col gap-2.5 rounded-lg border p-3" data-print-unfinished>
+      <output
+        // `PrintAnnouncer` says it while a task is running.
+        aria-live={isPrinting ? 'off' : 'polite'}
+        className="block text-[13px] leading-normal"
+      >
+        <span className="block font-medium">
+          {progress === null ? m.printers_unfinished_title() : m.print_finishing_title()}
+        </span>
+        <span className="text-muted-foreground">
+          {progress === null
+            ? `${m.printers_unfinished_status()} ${getUnfinishedText(unfinished)}`
+            : m.print_finishing_hint()}
+        </span>
+      </output>
+      {progress === null ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={() => void connections.finishLabel(view.printer.id)}
+        >
+          {m.printers_unfinished_action()}
+        </Button>
+      ) : (
+        <Progress aria-label={m.print_progress_label()} value={Math.round(progress * 100)} />
+      )}
+    </div>
   )
 }
 
