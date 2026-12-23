@@ -13,6 +13,7 @@ import {
   resizeToPoint,
   roundMm,
 } from './geometry'
+import { clampElement, clampLabel, clampTo } from './limits'
 import {
   type ElementOf,
   type ElementType,
@@ -22,6 +23,7 @@ import {
   type LabelElement,
   LIMITS,
   type Orientation,
+  RANGES,
   SCHEMA_VERSION,
 } from './schema'
 import { createLabelDefinition, getCanvasSize, type Size } from './size'
@@ -185,10 +187,36 @@ export function getElement(document: LabelDocument, id: string): LabelElement | 
   return document.elements.find((element) => element.id === id)
 }
 
+function isShallowEqual(a: object, b: object): boolean {
+  if (a === b) return true
+  const [entriesA, entriesB] = [Object.entries(a), new Map(Object.entries(b))]
+  return (
+    entriesA.length === entriesB.size &&
+    entriesA.every(([key, value]) => Object.is(value, entriesB.get(key)))
+  )
+}
+
+/** Elements are flat objects, so comparing their properties is a full comparison. */
+export function isSameElement(a: LabelElement, b: LabelElement): boolean {
+  return isShallowEqual(a, b)
+}
+
+export function isSameDocument(a: LabelDocument, b: LabelDocument): boolean {
+  if (a === b) return true
+  return (
+    isShallowEqual(a.label, b.label) &&
+    a.elements.length === b.elements.length &&
+    a.elements.every((element, index) => {
+      const other = b.elements[index]
+      return other !== undefined && isSameElement(element, other)
+    })
+  )
+}
+
 /** Adds on top. Returns the document unchanged when it already holds the maximum number. */
 export function addElements(document: LabelDocument, ...added: LabelElement[]): LabelDocument {
   if (document.elements.length + added.length > LIMITS.elements) return document
-  return { ...document, elements: [...document.elements, ...added] }
+  return { ...document, elements: [...document.elements, ...added.map(clampElement)] }
 }
 
 export function removeElements(document: LabelDocument, ids: ElementIds): LabelDocument {
@@ -216,7 +244,7 @@ export function duplicateElements(
   return { document: next, newIds: next === document ? [] : copies.map((copy) => copy.id) }
 }
 
-/** Applies `update` to the given elements. */
+/** Applies `update` to the given elements and keeps the result within the limits. */
 export function updateElements(
   document: LabelDocument,
   ids: ElementIds,
@@ -225,7 +253,9 @@ export function updateElements(
   const set = toSet(ids)
   return {
     ...document,
-    elements: document.elements.map((element) => (set.has(element.id) ? update(element) : element)),
+    elements: document.elements.map((element) =>
+      set.has(element.id) ? clampElement(update(element)) : element,
+    ),
   }
 }
 
@@ -364,7 +394,10 @@ export function scaleTextElement(
     if (!isTextLike(element) || element.locked) return element
     const rect = resizeToPoint(element, handle, point, { keepAspect: true })
     const wanted = element.fontSize * (rect.height / element.height)
-    const fontSize = Math.min(Math.max(Math.round(wanted * 10) / 10, 1), 500)
+    // As far as both the font and the box may grow.
+    const room = RANGES.side[1] / Math.max(element.width, element.height)
+    const largest = Math.floor(element.fontSize * room * 10) / 10
+    const fontSize = Math.min(clampTo(Math.round(wanted * 10) / 10, RANGES.fontSize), largest)
     const scale = fontSize / element.fontSize
     const [fx, fy] = handlePositions[handle]
     const width = element.width * scale
@@ -434,18 +467,21 @@ function scaleElement(element: LabelElement, scale: number, from: Size, to: Size
   const cy = to.height / 2 + (element.y + element.height / 2 - from.height / 2) * scale
   const box = { x: roundMm(cx - width / 2), y: roundMm(cy - height / 2), width, height }
   if (isTextLike(element)) {
-    const fontSize = Math.max(1, Math.round(element.fontSize * scale * 10) / 10)
-    return { ...element, ...box, fontSize }
+    return clampElement({
+      ...element,
+      ...box,
+      fontSize: Math.round(element.fontSize * scale * 10) / 10,
+    })
   }
   if (element.type === 'shape') {
-    return {
+    return clampElement({
       ...element,
       ...box,
       strokeWidth: roundMm(element.strokeWidth * scale),
       cornerRadius: roundMm(element.cornerRadius * scale),
-    }
+    })
   }
-  return { ...element, ...box }
+  return clampElement({ ...element, ...box })
 }
 
 /**
@@ -461,6 +497,7 @@ export function setLabel(
   const label = { ...document.label, ...changes }
   if (label.shape === 'round') label.height = label.width
   if (label.shape !== 'tape') label.autoLength = false
+  Object.assign(label, clampLabel(label))
   const from = getCanvasSize(document.label)
   const to = getCanvasSize(label)
   if (options.scaleContent) {

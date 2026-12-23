@@ -125,10 +125,10 @@ export const labelTemplates: readonly LabelTemplate[] = [
   template('guest-wifi', 'home', m.template_guest_wifi, () =>
     label(50, 30, [
       createElement('qr', {
-        x: 2,
-        y: 4,
-        width: 22,
-        height: 22,
+        x: 3,
+        y: 5,
+        width: 20,
+        height: 20,
         value: `WIFI:T:WPA;S:${m.template_text_network()};P:${m.template_text_password()};;`,
       }),
       createElement('icon', { icon: 'wifi', x: 26.5, y: 4, width: 6, height: 6 }),
@@ -149,9 +149,9 @@ export const labelTemplates: readonly LabelTemplate[] = [
       kicker(m.template_text_property_of(), [2.5, 3, 35, 3]),
       title(m.template_text_organisation(), [2.5, 6.5, 35, 6], { fontSize: 13 }),
       createElement('barcode', {
-        x: 2.5,
+        x: 5,
         y: 14,
-        width: 35,
+        width: 30,
         height: 8,
         value: '000001',
         showText: false,

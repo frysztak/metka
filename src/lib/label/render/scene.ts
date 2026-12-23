@@ -84,6 +84,8 @@ export interface SceneOptions extends ContentContext {
   dpi: number
   /** Leaves out elements, e.g. the one whose text is being edited in place. */
   excludedIds?: readonly string[]
+  /** Throws if an element cannot be drawn, instead of leaving it out. */
+  isStrict?: boolean
 }
 
 const BARCODE_TEXT_FONT: FontId = 'geist-mono'
@@ -274,11 +276,22 @@ function getItems(element: LabelElement, options: SceneOptions): SceneItem[] {
   }
 }
 
+/** One element that cannot be drawn must not take the others, or the editor, with it. */
+function getItemsSafely(element: LabelElement, options: SceneOptions): SceneItem[] {
+  if (options.isStrict) return getItems(element, options)
+  try {
+    return getItems(element, options)
+  } catch {
+    // `getLabelIssues` reports it.
+    return []
+  }
+}
+
 /** Visible elements, bottom to top. */
 export function buildScene(document: LabelDocument, options: SceneOptions): SceneElement[] {
   return document.elements
     .filter((element) => !element.hidden && !options.excludedIds?.includes(element.id))
-    .map((element) => ({ element, items: getItems(element, options) }))
+    .map((element) => ({ element, items: getItemsSafely(element, options) }))
 }
 
 /** Moves the dot rectangles of a code to the label raster, for rotations by right angles only. */

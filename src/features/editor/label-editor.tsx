@@ -17,6 +17,7 @@ import {
   addElement as insertElement,
   addElementOfType,
   addImageFiles,
+  duplicateSelected,
   nudgeSelected,
   removeSelected,
   reorderSelected,
@@ -35,7 +36,6 @@ import { SearchDialog } from './dialogs/search-dialog'
 import { ShortcutsDialog } from './dialogs/shortcuts-dialog'
 import { TemplatesDialog } from './dialogs/templates-dialog'
 import type { EditorDialog } from './dialogs/types'
-import { duplicateSelected } from './element-menu'
 import { DesktopLayout, desktopInsets } from './layouts/desktop-layout'
 import { MobileLayout, mobileInsets, shortInsets } from './layouts/mobile-layout'
 import { EditorStore } from './model/store'
@@ -163,6 +163,8 @@ export function LabelEditor({ label, name }: LabelEditorProps) {
   )
 
   const run: RunShortcut = (id, event) => {
+    // During a drag they only end it, rather than change the document under the pointer.
+    if ((id === 'undo' || id === 'redo') && canvas.current?.cancel()) return true
     const { selection } = store
     const hasSelection = selection.length > 0
     switch (id) {

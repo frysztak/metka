@@ -15,7 +15,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import type { LabelDocument } from '@/lib/label'
 import { getSizeName } from '@/lib/label/names'
-import { exportResolutions } from '@/lib/label/render'
+import { type ExportResolution, exportResolutions, getExportResolution } from '@/lib/label/render'
 import { useSettings } from '@/lib/use-settings'
 import { m } from '@/paraglide/messages'
 import { exportLabel, type ExportFormat, exportFormats } from './export-label'
@@ -73,11 +73,15 @@ const formatTexts: Record<ExportFormat, { name: () => string; description: () =>
 /** Rendered only while the dialog is open, so every time it starts with the defaults. */
 function ExportForm({ label, onDone }: Pick<ExportDialogProps, 'label'> & { onDone: () => void }) {
   const [format, setFormat] = useState<ExportFormat>('png')
-  const [dpi, setDpi] = useState<number>(exportResolutions[0])
+  const [wantedDpi, setWantedDpi] = useState<ExportResolution>(exportResolutions[0])
   const [isMonochrome, setMonochrome] = useState(true)
   const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>('idle')
   const id = useId()
   const isBusy = status === 'busy'
+  const resolutions = exportResolutions.filter(
+    (value) => getExportResolution(label.document, value) === value,
+  )
+  const dpi = getExportResolution(label.document, wantedDpi)
   const isRaster = format === 'png' || format === 'pdf'
 
   const start = async () => {
@@ -132,13 +136,20 @@ function ExportForm({ label, onDone }: Pick<ExportDialogProps, 'label'> & { onDo
                 <SegmentedControl
                   aria-label={m.export_resolution()}
                   value={String(dpi)}
-                  onValueChange={(value) => setDpi(Number(value))}
-                  options={exportResolutions.map((value) => ({
+                  onValueChange={(value) =>
+                    setWantedDpi(resolutions.find((dots) => String(dots) === value) ?? dpi)
+                  }
+                  options={resolutions.map((value) => ({
                     value: String(value),
                     label: `${value} dpi`,
                   }))}
                 />
               </div>
+              {resolutions.length < exportResolutions.length && (
+                <p className="w-full text-[13px] text-muted-foreground">
+                  {m.export_resolution_limited({ dpi: resolutions.at(-1) ?? dpi })}
+                </p>
+              )}
             </div>
             <div className="flex items-center justify-between gap-4">
               <label htmlFor={id} className="flex flex-col gap-0.5 text-sm font-medium">

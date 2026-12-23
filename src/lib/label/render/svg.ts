@@ -14,6 +14,8 @@ export interface SvgOptions extends ContentContext {
   dpi?: number
   /** White paper under the content. Default true. */
   background?: boolean
+  /** Throws if an element cannot be drawn, instead of leaving it out. */
+  isStrict?: boolean
 }
 
 const FIT: Record<ImageElement['fit'], string> = {
@@ -52,13 +54,18 @@ function itemToSvg(item: SceneItem, element: LabelElement, dpi: number): string 
   switch (item.kind) {
     case 'rect':
     case 'ellipse': {
-      const inset = (item.stroke?.width ?? 0) / 2
+      const { stroke } = item
+      if (stroke && 2 * stroke.width >= Math.min(item.width, item.height)) {
+        // The outline covers everything; drawn as one it would have a size of zero or less.
+        return itemToSvg({ ...item, fill: stroke.color, stroke: null }, element, dpi)
+      }
+      const inset = (stroke?.width ?? 0) / 2
       const width = Math.max(0, item.width - 2 * inset)
       const height = Math.max(0, item.height - 2 * inset)
       const paint = {
         fill: item.fill ?? 'none',
-        stroke: item.stroke?.color,
-        'stroke-width': item.stroke?.width,
+        stroke: stroke?.color,
+        'stroke-width': stroke?.width,
       }
       if (item.kind === 'ellipse') {
         const center = { cx: item.x + item.width / 2, cy: item.y + item.height / 2 }

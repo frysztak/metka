@@ -5,7 +5,7 @@ import { getCanvasSize, getPrintRotation } from '../size'
 import { mmToDots, pixelsPerMm } from '../units'
 import { createCanvas, renderLabel } from './canvas'
 import { canvasMeasurer, ensureFontsLoaded } from './fonts'
-import { ensureImagesLoaded } from './images'
+import { areImagesLoaded, ensureImagesLoaded, retainImages } from './images'
 import { type Pixels, rotatePixels, toMonochrome } from './monochrome'
 import { reflow } from './reflow'
 
@@ -31,7 +31,12 @@ export async function prepareLabel(
   document: LabelDocument,
   context: ContentContext = {},
 ): Promise<LabelDocument> {
-  await Promise.all([ensureFontsLoaded(document, context), ensureImagesLoaded(document)])
+  const [fonts] = await Promise.allSettled([
+    ensureFontsLoaded(document, context),
+    ensureImagesLoaded(document),
+  ])
+  // Only now, so that whoever goes on with a fallback font has at least the pictures.
+  if (fonts.status === 'rejected') throw fonts.reason
   return reflowDocument(document, context)
 }
 
@@ -44,12 +49,23 @@ export function getRasterSize(
   return { width: mmToDots(width, dpi), height: mmToDots(height, dpi) }
 }
 
+/** @throws if the label cannot be drawn completely: never print or export half a label. */
 export async function renderToCanvas(
   source: LabelDocument,
   options: RasterOptions,
 ): Promise<OffscreenCanvas> {
+  const release = retainImages(source)
+  try {
+    return await render(source, options)
+  } finally {
+    release()
+  }
+}
+
+async function render(source: LabelDocument, options: RasterOptions): Promise<OffscreenCanvas> {
   const { dpi, monochrome = true, clip, now, copyIndex } = options
   const document = await prepareLabel(source, { now, copyIndex })
+  if (!areImagesLoaded(document)) throw new Error('A picture of the label is not loaded')
   const { width, height } = getRasterSize(document, dpi)
   const { canvas, context } = createCanvas(width, height)
   // The label may be a fraction of a dot smaller than the raster.
@@ -62,6 +78,7 @@ export async function renderToCanvas(
     clip,
     now,
     copyIndex,
+    isStrict: true,
   })
   if (monochrome) {
     const pixels = context.getImageData(0, 0, width, height)

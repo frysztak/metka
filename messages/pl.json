@@ -865,5 +865,10 @@
         "form=other": "{count} etykiety jest uszkodzone lub pochodzi z nowszej wersji programu Metka. Są w pliku, ale ta wersja ich nie zaimportuje."
       }
     }
-  ]
+  ],
+  "editor_issue_code_crowded": "Kod potrzebuje więcej wolnego miejsca wokół, aby dało się go pewnie zeskanować",
+  "editor_issue_element_broken": "Nie można narysować tego elementu. Zmień jego zawartość lub go usuń.",
+  "editor_save_invalid": "Nie można zapisać zmian z powodu elementu „{name}”. Zmień go lub usuń.",
+  "editor_save_invalid_select": "Zaznacz go",
+  "export_resolution_limited": "Ta etykieta jest za duża na więcej niż {dpi} dpi."
 }

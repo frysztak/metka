@@ -112,10 +112,12 @@ export async function ensureFontsLoaded(
   const faces = globalThis.document.fonts
   const missing = getFontUses(document, context).filter(([css, text]) => !faces.check(css, text))
   if (missing.length === 0) return
-  await Promise.all(missing.map(([css, text]) => faces.load(css, text)))
-  // Widths measured with a fallback font are wrong from now on.
+  const results = await Promise.allSettled(missing.map(([css, text]) => faces.load(css, text)))
+  // Widths measured with a fallback font are wrong from now on, even if only one font has arrived.
   widths.clear()
   metrics.clear()
+  const failed = results.find((result) => result.status === 'rejected')
+  if (failed) throw failed.reason
 }
 
 /** Loads all fonts, e.g. before opening a font menu that previews them. */

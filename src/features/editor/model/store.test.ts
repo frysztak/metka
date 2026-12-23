@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  addElements,
   createDocument,
   createElement,
   getElement,
@@ -51,7 +52,7 @@ describe('editor store', () => {
     const { store, saved } = open()
     for (let x = 21; x < 30; x++) {
       const document = patchElements(start, 'shape', { x })
-      store.showGesture({ document, guides: [], kind: 'move' })
+      store.showGesture({ base: start, document, guides: [], kind: 'move' })
     }
     expect(store.document).toBe(start)
     expect(getShownDocument(store.getState())).not.toBe(start)
@@ -66,12 +67,23 @@ describe('editor store', () => {
   test('cancelling a gesture leaves no trace', () => {
     const { store, saved } = open()
     const document = patchElements(start, 'shape', { x: 0 })
-    store.showGesture({ document, guides: [], kind: 'move' })
+    store.showGesture({ base: start, document, guides: [], kind: 'move' })
     store.cancelGesture()
     store.commitGesture()
     expect(store.document).toBe(start)
     expect(store.getState().history.past).toHaveLength(0)
     expect(saved).toHaveLength(0)
+  })
+
+  test('a gesture never takes back what was changed during it', () => {
+    const { store } = open()
+    const document = patchElements(start, 'shape', { x: 0 })
+    store.showGesture({ base: start, document, guides: [], kind: 'move' })
+    store.edit((current) => addElements(current, createElement('qr', { id: 'qr' })))
+    const edited = store.document
+    store.commitGesture()
+    expect(store.document).toBe(edited)
+    expect(getElement(getShownDocument(store.getState()), 'qr')).toBeDefined()
   })
 
   test('switching the orientation back and forth restores the content', () => {

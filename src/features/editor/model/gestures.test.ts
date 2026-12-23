@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  addElements,
   createDocument,
   createElement,
   getBounds,
   getElement,
   type LabelDocument,
+  moveElements,
+  removeElements,
+  setLabel,
   updateElements,
 } from '@/lib/label'
 import { alignToEachOther, distributeElements } from './arrange'
@@ -15,6 +19,7 @@ import {
   getHandleCursor,
   getRotateHandlePoint,
   type Modifiers,
+  rebaseGesture,
   snapAngle,
 } from './gestures'
 
@@ -187,5 +192,23 @@ describe('arranging several elements', () => {
     expect(b.x - a.x - a.width).toBeCloseTo(c.x - b.x - b.width, 2)
     expect([a.x, c.x]).toEqual([10, 30])
     expect(distributeElements(document, ['box', 'qr'], 'x')).toBe(document)
+  })
+})
+
+describe('when the document changes during a gesture', () => {
+  const added = addElements(document, createElement('line', { id: 'new' }))
+
+  test('goes on with what was added elsewhere', () => {
+    const gesture = rebaseGesture(move(['box']), added)
+    if (!gesture) throw new Error('cancelled')
+    const { document: result } = applyGesture(gesture, { x: 3, y: 0 }, free, snap)
+    expect(box(result).x).toBe(13)
+    expect(getElement(result, 'new')).toBeDefined()
+  })
+
+  test('ends if the element is gone, changed, or on a label of another size', () => {
+    expect(rebaseGesture(move(['box']), removeElements(document, 'box'))).toBe(null)
+    expect(rebaseGesture(move(['box']), moveElements(document, 'box', 1, 0))).toBe(null)
+    expect(rebaseGesture(move(['box']), setLabel(document, { width: 80 }))).toBe(null)
   })
 })

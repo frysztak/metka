@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { getCanvasSize, type LabelDocument } from '@/lib/label'
-import { prepareLabel, renderLabel } from '@/lib/label/render'
+import { prepareLabel, reflowDocument, renderLabel, retainImages } from '@/lib/label/render'
 import { cn } from '@/lib/utils'
 
 interface LabelCanvasProps {
@@ -27,13 +27,16 @@ export function LabelCanvas(props: LabelCanvasProps) {
 
   useEffect(() => {
     let isCurrent = true
+    // Drawn again whenever the size changes, so they have to stay for as long as this is shown.
+    const release = retainImages(document)
     const show = (ready: LabelDocument) => {
       if (isCurrent) setShown(ready)
     }
-    // If a font cannot be loaded, a fallback font is better than nothing.
-    prepareLabel(document).then(show, () => show(document))
+    // If a font cannot be loaded, a fallback font is better than nothing. The pictures are there.
+    prepareLabel(document).then(show, () => show(reflowDocument(document)))
     return () => {
       isCurrent = false
+      release()
     }
   }, [document])
 

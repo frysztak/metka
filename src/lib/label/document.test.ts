@@ -80,6 +80,16 @@ describe('orientation', () => {
     expect(getPrintRotation(label, 0)).toBe(90)
     expect(getPrintRotation(label, 90)).toBe(0)
   })
+
+  test('the axis of a tape does not depend on how long it is', () => {
+    for (const width of [12, 24, 40]) {
+      const { label } = createDocument({ shape: 'tape', width, height: 24 })
+      const portrait = { ...label, orientation: 'portrait' as const }
+      expect(getCanvasSize(portrait)).toEqual({ width: 24, height: width })
+      expect(getPrintRotation(portrait)).toBe(0)
+      expect(getPrintRotation({ ...label, orientation: 'landscape' })).toBe(90)
+    }
+  })
 })
 
 describe('editing', () => {
