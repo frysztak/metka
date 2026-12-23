@@ -19,9 +19,10 @@ Stack: TanStack Start (SPA mode), React 19 + React Compiler, tRPC 11 + TanStack 
 ## Layout
 
 - `src/routes/` file routes. `_app.tsx` is a pathless layout with header and navigation; put full-screen routes (the editor) next to it, not inside it. `api/trpc.$.ts` serves tRPC.
+- `src/features/` one directory per screen or feature: `home`, `editor`, `print`, `templates`, `settings`, `export`, `command` (palette, app-wide actions), `label-size`, `onboarding`.
 - `src/components/ui/` shadcn components (not linted or formatted). `src/components/layout/` shell. `src/components/` shared.
-- `src/lib/` client code: `trpc.ts`, `theme.ts`, `pwa.ts`, `printing/` (framework-free printer drivers), `label/` (document model and rendering, see below). `label/index.ts` and `settings.ts` are shared with the server.
-- `src/server/` server code: `db/`, `trpc/`, `http/guard.ts` (host, origin and content type checks, security headers). Client code may only `import type` from here.
+- `src/lib/` client code: `trpc.ts`, `theme.ts`, `pwa.ts`, `printing/` (framework-free printer drivers), `label/` (document model and rendering, see below). `label/index.ts`, `settings.ts` and `printing/limits.ts` are shared with the server.
+- `src/server/` server code: `db/`, `trpc/`, `http/guard.ts` (host, origin and content type checks, security headers). Client code may only `import type` from here (exceptions: the API route and tests).
 - Errors that keep the server from starting: throw `StartupError` with a message that says what to do.
 - `server/main.ts` production entry: TLS, health check, shutdown. `server/app.ts` answers the requests: static assets, API, SPA fallback; test HTTP behaviour there.
 - `scripts/build.ts` the whole production build. `messages/{en,pl}.json` translations. `drizzle/` SQL migrations.
@@ -40,8 +41,29 @@ TypeScript strict, no `any`, no `!`, no enums (use `as const` unions), named exp
 - Never scale the canvas context for `renderLabel`; pass a larger `pixelsPerMm`. Codes and lines snap to whole pixels.
 - Static pictures: `<LabelCanvas document pixelsPerMm />`. Names and messages: `@/lib/label/names`. Templates: `@/lib/label/templates`. Icons: `@/lib/label/icons`.
 - A label font needs an id in `schema.ts` (never remove one), an entry in `render/fonts.ts` and its faces in `src/styles/label-fonts.css`.
-- **API**: routers `labels`, `folders`, `printers`, `sizes`, `settings`, `backup`. `labels.list` has no documents; load them with `labelThumbnailOptions(row)`. Open a label with `labelQueryOptions(id)`, save with `useLabelAutosave` (`@/lib/labels`); it handles `revision` conflicts. Preferences: `useSettings`. Backups only through `@/lib/backup`, which works in batches: neither side may hold all labels at once.
+- **API**: routers `labels`, `folders`, `printers`, `sizes`, `settings`, `backup`. `labels.list` has no documents; load them with `labelThumbnailOptions(row)`. Open a label with `labelQueryOptions(id)`, save with `useLabelAutosave` (`@/lib/labels`). Preferences: `useSettings`. Backups only through `@/lib/backup`, which works in batches: neither side may hold all labels at once.
+- Opening (`src/lib/open-label.ts`) is bounded in time and prefers the server's answer. If none comes, it returns a copy from this device with `isConfirmed: false`; the editor's `use-copy.ts` then asks until the server answers. Do not open a label from the `labels.get` cache.
+- `src/lib/autosave.ts` sends one request at a time. After an error it repeats only on the next change or `retry()`; after a `revision` conflict it saves nothing until `overwrite()` or `acceptCurrent()`.
+- The editor decides what repeats by itself: `save-errors.ts` classifies failures, `save-retry.ts` repeats only `unreachable` and `server-error`. Banner texts promise exactly that; change both together.
+- `getServerState` (`src/components/layout/server-state.ts`): `ok | unreachable | unwritable`. `unwritable` is a 503 of `health` after a failed write. `useIsOffline()` is true for both problems; disable actions that write with it.
 - New ids: `createId()`, not `crypto.randomUUID()` (missing over plain HTTP).
+
+## Printing
+
+- `src/lib/printing` is free of React: transports, drivers, `PrinterConnection`, `PrintJob`, virtual printer. Read its README before changing it; it also says how to add a driver and what is confirmed. No driver has run on hardware: mark guesses `UNVERIFIED`, never send undocumented opcodes.
+- `src/features/print` is the React side: `connections.ts`, `tasks.ts` (one task at a time), both created in `session.ts`; dialog and notices. Other features take hooks and helpers only from its `api.ts`. Whole components (`PrintDialog`, `PrinterStatus`, `PrintersPage`, `PrintRuntime`) are imported from their files.
+- A label cut off by a lost link leaves an open page (`connection.openPage`). Every job completes it first, unless `finishInterrupted` is off for the printer. It is stored per device in `localStorage` (`metka-open-pages`, `open-pages.ts`), not on the server. Send nothing else to the printer before that, not even a status query.
+- `MAX_COPIES` and tuning ranges are in `src/lib/printing/limits.ts`.
+- Printers with `name_is_auto` have a name in the language of whoever added them. Show names through `getPrinterName`/`withPrinterName` (`printer-names.ts`); rows from `usePrinters` have it already. Renaming clears the flag.
+- Print notices must not cover dialogs: wrap toasts in `Unobtrusive` (`unobtrusive.tsx`) with `toastClassName`, give the toast `duration: Infinity` and pass `lifetimeMs` instead.
+- Events of a print task are announced only by `PrintAnnouncer` (`print-announcer.tsx`). Do not make cards, task lines or toasts live regions.
+
+## UI rules
+
+- Guard actions that create or change data synchronously against double activation: `const [runOnce] = useState(createRunOnce)` (`src/components/layout/run-once.ts`), or join a shared promise as in `src/features/editor/save-as-new.ts`. `isPending` alone is too late, it changes with the next render.
+- Touch targets are 44 px for coarse pointers: grow the control (`pointer-coarse:h-11`, see `segmented-control.tsx`), or only its hit area (`pointer-coarse:after:absolute pointer-coarse:after:-inset-2`, see `ui/dialog.tsx`).
+- In the editor, focus must never fall to `body`: `use-focus-fallback.ts` catches removed and disabled elements. Prefer `focusableWhenDisabled` for buttons that are disabled while they work.
+- Placeholders for broken elements (`canvas/draw-placeholders.ts`) belong on the editing canvas only, never in previews, prints or exports.
 
 ## How to
 
@@ -58,10 +80,11 @@ TypeScript strict, no `any`, no `!`, no enums (use `as const` unions), named exp
 - The prerendered shell (`Document` and `Root` in `__root.tsx`) must stay independent of user, language and theme. Routes render only in the browser, so `window` is safe in them.
 - Use `httpLink`, not `httpBatchLink`: offline data is cached per URL. Only GET (queries) is cached, and `health` never is.
 - Queries and mutations use `networkMode: 'always'`. Do not rely on `navigator.onLine`; a local server is reachable without internet.
-- The service worker exists only in production builds. A new version waits until the user accepts the toast, so test changes with a reload plus "Reload", or in a fresh profile.
+- The service worker exists only in production builds. A new version waits until the user accepts the toast, so an old build keeps being served. Between builds, clear the site data, accept the toast or use a fresh profile.
+- Check canvas work with a screenshot, too: reading pixels back can hide compositing bugs.
 - `bun:sqlite` needs the Bun runtime, hence `bun --bun vite`.
 - Foreign keys are off while migrating and on afterwards. Drizzle's own `migrate()` is not used, because the SQL files do not exist next to the binary.
 - Keep `outputStructure` in `paraglide.config.ts`; the default breaks a running dev server whenever a build runs.
 - In a new worktree or clone, `src/paraglide` is missing until `bun run i18n`.
-- Web Bluetooth and WebUSB need a secure context (localhost or HTTPS) and a Chromium browser. On Linux, `navigator.bluetooth` may be missing unless enabled in `chrome://flags`. Always feature-detect.
+- Web Bluetooth and WebUSB need a secure context (localhost or HTTPS) and a Chromium browser. On Linux, `navigator.bluetooth` may be missing unless enabled in `chrome://flags`. Always feature-detect, and test Bluetooth with injected fakes and the virtual printer.
 - Colours are tokens in `src/styles.css`. Besides shadcn's: `subtle-foreground`, `border-strong`, `success`, `selection`, `guide`, `guide-foreground`.
