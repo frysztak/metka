@@ -829,5 +829,17 @@
   "shortcuts_arrows": "Arrows",
   "shortcuts_space": "Space",
   "shortcuts_drag": "drag",
-  "editor_barcode_short": "Barcode"
+  "editor_barcode_short": "Barcode",
+  "backup_progress": "{done} of {total} labels",
+  "backup_import_interrupted": "The import stopped before the end. Import again to add the rest; nothing is added twice.",
+  "backup_unreadable": [
+    {
+      "declarations": ["input count", "local form = count: plural"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} label is damaged or from a newer version of Metka. It is in the file, but this version cannot import it.",
+        "form=other": "{count} labels are damaged or from a newer version of Metka. They are in the file, but this version cannot import them."
+      }
+    }
+  ]
 }

@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { DownloadIcon, UploadIcon } from 'lucide-react'
-import { type ReactNode, useEffect, useId } from 'react'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/page-header'
 import {
@@ -19,10 +19,11 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useAppActions } from '@/features/command/app-actions-context'
+import { type BackupProgress, exportBackup } from '@/lib/backup'
 import { downloadFile } from '@/lib/download'
 import { unitSystems } from '@/lib/label'
 import { setTheme, type Theme, themes, useTheme } from '@/lib/theme'
-import { trpc } from '@/lib/trpc'
+import { trpc, trpcClient } from '@/lib/trpc'
 import { useSettings } from '@/lib/use-settings'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
@@ -239,25 +240,31 @@ function SwitchRow({ label, description, checked, disabled, onCheckedChange }: S
 function DataSection({ isOffline }: { isOffline: boolean }) {
   const { pickFile } = useAppActions()
   const folders = useQuery(trpc.folders.list.queryOptions())
-  const backup = useMutation(
-    trpc.backup.export.mutationOptions({
-      onSuccess: (file) => {
-        const date = new Date(file.exportedAt).toLocaleDateString('sv')
-        downloadFile(
-          new Blob([JSON.stringify(file)], { type: 'application/json' }),
-          `metka-backup-${date}`,
-          'json',
-        )
+  const [progress, setProgress] = useState<BackupProgress | null>(null)
+  const backup = useMutation({
+    mutationFn: () => exportBackup(trpcClient.backup, { onProgress: setProgress }),
+    onSuccess: ({ file, exportedAt, unreadableLabels }) => {
+      const date = new Date(exportedAt).toLocaleDateString('sv')
+      downloadFile(file, `metka-backup-${date}`, 'json')
+      if (unreadableLabels > 0) {
+        toast.warning(m.settings_exported(), {
+          description: m.backup_unreadable({ count: unreadableLabels }),
+          duration: 15_000,
+        })
+      } else {
         toast.success(m.settings_exported())
-      },
-      onError: showMutationError,
-    }),
-  )
+      }
+    },
+    onError: showMutationError,
+    onSettled: () => setProgress(null),
+  })
   const count = folders.data?.totalCount
-  const details = [
-    ...(count === undefined ? [] : [m.home_label_count({ count })]),
-    m.settings_backup_format(),
-  ].join(' · ')
+  const details = progress
+    ? m.backup_progress({ done: progress.done, total: progress.total })
+    : [
+        ...(count === undefined ? [] : [m.home_label_count({ count })]),
+        m.settings_backup_format(),
+      ].join(' · ')
   const exportAll = () => backup.mutate()
   const isExportDisabled = isOffline || backup.isPending
 

@@ -10,12 +10,51 @@ docker compose up -d --build
 
 Open http://localhost:3000. Labels are stored in the `metka-data` volume.
 
+To store them in a directory of the host instead, replace the volume by a bind mount such as `./data:/data`. Metka runs as uid and gid 65532 in the container and must be able to write there:
+
+```sh
+mkdir -p data && sudo chown 65532:65532 data
+```
+
 ## HTTPS
 
 Browsers allow Bluetooth, USB and installing the app only on `http://localhost` or over HTTPS. To use Metka from another device, do one of the following:
 
 - put it behind a reverse proxy that terminates HTTPS (Caddy, Traefik, nginx), or
 - set `TLS_CERT_FILE` and `TLS_KEY_FILE`; Metka then serves HTTPS itself. `compose.yaml` has an example. The certificate must be trusted by the device.
+
+## Host names and reverse proxies
+
+Metka has no accounts, so it makes sure that other web pages cannot use it through your browser. It answers only requests for these host names:
+
+- `localhost`, IP addresses and names without a dot, such as `metka` or `nas`
+- names that end in `.local`, `.lan`, `.home.arpa`, `.internal` or `.localhost`
+- names listed in `METKA_ALLOWED_HOSTS`
+
+For any other name, for example `labels.example.com`, set the variable; otherwise you get a page that says "403 Forbidden":
+
+```sh
+METKA_ALLOWED_HOSTS=labels.example.com           # several are separated by commas
+METKA_ALLOWED_HOSTS=.example.com                 # example.com and every name below it
+METKA_ALLOWED_HOSTS=*                            # any host: turns this protection off
+```
+
+If you used Metka under such a name before, the installed app may only say that the server cannot be reached. The log of the server names each rejected host.
+
+Behind a reverse proxy:
+
+- What counts is the `Host` header that reaches Metka. `X-Forwarded-Host` is ignored, because anyone can send it.
+- The proxy must pass on the original `Host`. Otherwise pages load, but nothing can be saved, because the origin of the request does not match. Caddy and Traefik do this by default. nginx needs two settings; the second one allows labels with pictures:
+
+  ```nginx
+  location / {
+    proxy_pass http://metka:3000;
+    proxy_set_header Host $http_host;
+    client_max_body_size 64m;
+  }
+  ```
+
+The API accepts changes only as `application/json` and only from its own pages, or from programs that are no browsers. Pages of other sites cannot show Metka in a frame.
 
 Metka has no user accounts. Do not expose it to the internet without access control in front of it.
 
@@ -36,5 +75,10 @@ bun run start
 | Variable                        | Default                      | Meaning                            |
 | ------------------------------- | ---------------------------- | ---------------------------------- |
 | `METKA_DATA_DIR`                | `./data` (`/data` in Docker) | Directory of the database          |
+| `METKA_ALLOWED_HOSTS`           | unset                        | Additional host names, see above   |
 | `PORT`                          | `3000`                       | Port of the production server      |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | unset                        | PEM files; set both to serve HTTPS |
+
+## Backups
+
+Settings > Export all saves labels, folders, sizes and settings to one `.json` file of any size. Importing it adds what is missing and never overwrites anything, so an import that was interrupted can simply be repeated. Printers are not part of a backup.

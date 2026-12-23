@@ -2,7 +2,10 @@
 import { $ } from 'bun'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { brotliCompress, constants, gzip } from 'node:zlib'
 import { generateSW } from 'workbox-build'
+import { apiCacheName, renderApiCacheCleanup } from './api-cache'
 
 const root = join(import.meta.dir, '..')
 const dist = join(root, 'dist')
@@ -16,10 +19,14 @@ await $`bun --bun vite build`.cwd(root)
 
 // Not vite-plugin-pwa: the shell only exists after TanStack Start has prerendered it, which is too
 // late for a plugin of the client build.
+const cleanupScript = 'sw-cleanup.js'
+await Bun.write(join(client, cleanupScript), renderApiCacheCleanup())
 const { count, size, warnings } = await generateSW({
   swDest: join(client, 'sw.js'),
   globDirectory: client,
   globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
+  globIgnores: [cleanupScript],
+  importScripts: [`/${cleanupScript}`],
   dontCacheBustURLsMatching: /^assets\//,
   maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
   sourcemap: false,
@@ -37,7 +44,7 @@ const { count, size, warnings } = await generateSW({
       method: 'GET',
       handler: 'NetworkFirst',
       options: {
-        cacheName: 'metka-trpc',
+        cacheName: apiCacheName,
         networkTimeoutSeconds: 5,
         cacheableResponse: { statuses: [200] },
         expiration: { maxEntries: 500, purgeOnQuotaError: true },
@@ -48,23 +55,56 @@ const { count, size, warnings } = await generateSW({
 for (const warning of warnings) console.warn(`[sw] ${warning}`)
 console.log(`[sw] precaching ${count} files, ${(size / 1024).toFixed(0)} KiB`)
 
-// Each client file becomes a `type: "file"` import, which `--compile` embeds into the binary.
+// Each client file becomes a `type: "file"` import, which `--compile` embeds into the binary. Text is
+// embedded in compressed form as well, so that nothing has to be compressed while serving. Browsers
+// accept Brotli only over HTTPS and on localhost, hence gzip too.
+const COMPRESSIBLE = /\.(?:css|html|js|json|svg|webmanifest)$/
+const compressors = {
+  br: (data: Buffer) =>
+    promisify(brotliCompress)(data, {
+      params: { [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY },
+    }),
+  gzip: (data: Buffer) => promisify(gzip)(data, { level: constants.Z_BEST_COMPRESSION }),
+}
 const files = [...new Bun.Glob('**/*').scanSync({ cwd: client })].toSorted()
-const imports = files.map(
-  (file, i) => `import f${i} from ${JSON.stringify(`./client/${file}`)} with { type: 'file' }`,
+const assets = await Promise.all(
+  files.map(async (file, i) => {
+    const source = Bun.file(join(client, file))
+    const data = Buffer.from(await source.arrayBuffer())
+    const type = file.endsWith('.webmanifest') ? 'application/manifest+json' : source.type
+    const hash = new Bun.CryptoHasher('sha256').update(data).digest('base64url').slice(0, 22)
+    const imports = [importFile(`f${i}`, `client/${file}`)]
+    const fields = [`path: f${i}`, `type: ${JSON.stringify(type)}`, `hash: '${hash}'`]
+    if (COMPRESSIBLE.test(file)) {
+      await Promise.all(
+        (['br', 'gzip'] as const).map(async (encoding) => {
+          const compressed = await compressors[encoding](data)
+          if (compressed.length > data.length * 0.9) return
+          const path = `compressed/${file}.${encoding}`
+          await Bun.write(join(dist, path), compressed)
+          imports.push(importFile(`${encoding}${i}`, path))
+          fields.push(`${encoding}: ${encoding}${i}`)
+        }),
+      )
+    }
+    return { imports, entry: `  [${JSON.stringify(`/${file}`)}, { ${fields.join(', ')} }],` }
+  }),
 )
-const entries = files.map((file, i) => {
-  const type = file.endsWith('.webmanifest')
-    ? 'application/manifest+json'
-    : Bun.file(join(client, file)).type
-  return `  [${JSON.stringify(`/${file}`)}, { path: f${i}, type: ${JSON.stringify(type)} }],`
-})
 await Bun.write(
   join(dist, 'assets.gen.js'),
-  `${imports.join('\n')}\nexport const assets = new Map([\n${entries.join('\n')}\n])\n`,
+  [
+    ...assets.flatMap((asset) => asset.imports),
+    'export const assets = new Map([',
+    ...assets.map((asset) => asset.entry),
+    '])\n',
+  ].join('\n'),
 )
 
 await $`bun build --compile --minify --sourcemap --no-compile-autoload-bunfig --define process.env.NODE_ENV='"production"' ${join(root, 'server/main.ts')} --outfile ${outfile}`.cwd(
   root,
 )
 console.log(`[bin] ${outfile} ${(Bun.file(outfile).size / 1024 / 1024).toFixed(1)} MiB`)
+
+function importFile(name: string, path: string): string {
+  return `import ${name} from ${JSON.stringify(`./${path}`)} with { type: 'file' }`
+}

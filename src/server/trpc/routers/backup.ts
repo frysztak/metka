@@ -1,18 +1,24 @@
+import { and, asc, count, eq, gt, inArray, or, sql } from 'drizzle-orm'
+import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
+import { z } from 'zod'
 import { createId } from '@/lib/id'
 import {
-  type BackupFile,
-  backupFileSchema,
+  BACKUP_BATCH,
+  type BackupLabel,
+  backupLabelSchema,
+  type BackupRest,
+  backupRestSchema,
   DocumentError,
-  FILE_VERSION,
   type LabelDocument,
   LIMITS,
   migrateDocument,
-  parseDocumentJson,
 } from '@/lib/label'
 import { type Settings, settingsSchema } from '@/lib/settings'
 import { folders, labels, labelSizes } from '@/server/db/schema'
 import { publicProcedure, router } from '../init'
+import { idSchema } from '../inputs'
+import { isSameFolderName } from './folders'
 import { toDocumentColumns } from './labels'
 import { readStoredSettings, writeSettings } from './settings'
 
@@ -26,99 +32,133 @@ function tryMigrate(value: unknown): LabelDocument | null {
   }
 }
 
+/** For stored documents, which are not JSON only if someone has tampered with the database. */
+function tryParseJson(json: string): unknown {
+  try {
+    return JSON.parse(json)
+  } catch {
+    return json
+  }
+}
+
+/**
+ * Id for the copy of a label whose original has been edited since. Always the same for the same
+ * content, so that importing the file again finds the copy.
+ */
+const getCopyId = ({ id, name, document }: BackupLabel): string =>
+  createHash('sha256')
+    .update(JSON.stringify([id, name, document]))
+    .digest('hex')
+    .slice(0, 32)
+
+/**
+ * Used by `src/lib/backup.ts`, which puts the file together and takes it apart. Printers are not
+ * included, because their device ids mean nothing elsewhere. Exporting uses mutations, although it
+ * changes nothing: the service worker caches queries and would hand out an old backup offline.
+ */
 export const backupRouter = router({
-  /**
-   * Everything except printers, whose device ids mean nothing elsewhere. A mutation, although it
-   * changes nothing: the service worker caches queries and would hand out an old backup offline.
-   */
-  export: publicProcedure.mutation(({ ctx }): BackupFile =>
+  /** One page of labels. A label that cannot be read is included as it is and counted. */
+  exportLabels: publicProcedure
+    .input(z.object({ cursor: z.object({ createdAt: z.int(), id: idSchema }).nullable() }))
+    .mutation(({ ctx, input: { cursor } }) =>
+      ctx.db.transaction((tx) => {
+        const next = tx
+          .select({
+            id: labels.id,
+            createdAt: labels.createdAt,
+            // Unlike length(), this does not load the document.
+            bytes: sql<number>`octet_length(${labels.document})`,
+          })
+          .from(labels)
+          .where(
+            cursor
+              ? or(
+                  gt(labels.createdAt, cursor.createdAt),
+                  and(eq(labels.createdAt, cursor.createdAt), gt(labels.id, cursor.id)),
+                )
+              : undefined,
+          )
+          .orderBy(asc(labels.createdAt), asc(labels.id))
+          // One more than fits, to know whether there is another page.
+          .limit(BACKUP_BATCH.labels + 1)
+          .all()
+        let size = 0
+        let bytes = 0
+        for (const row of next.slice(0, BACKUP_BATCH.labels)) {
+          bytes += row.bytes
+          if (size > 0 && bytes > BACKUP_BATCH.bytes) break
+          size++
+        }
+        const page = next.slice(0, size)
+        const last = page.at(-1)
+        const rows = tx
+          .select()
+          .from(labels)
+          .where(
+            inArray(
+              labels.id,
+              page.map((row) => row.id),
+            ),
+          )
+          .orderBy(asc(labels.createdAt), asc(labels.id))
+          .all()
+
+        let unreadable = 0
+        const exported = rows.map((row): BackupLabel => {
+          const value = tryParseJson(row.document)
+          const document = tryMigrate(value)
+          if (!document) unreadable++
+          return {
+            id: row.id,
+            name: row.name,
+            folderId: row.folderId,
+            document: document ?? value,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+            lastPrintedAt: row.lastPrintedAt,
+          }
+        })
+        const total = tx.select({ count: count() }).from(labels).get()?.count ?? 0
+        const nextCursor =
+          last && next.length > size ? { createdAt: last.createdAt, id: last.id } : null
+        return { labels: exported, unreadable, total, nextCursor }
+      }),
+    ),
+
+  exportRest: publicProcedure.mutation(({ ctx }): BackupRest =>
     ctx.db.transaction((tx) => ({
-      format: 'metka-backup',
-      version: FILE_VERSION,
       exportedAt: Date.now(),
       folders: tx.select().from(folders).orderBy(folders.createdAt).all(),
-      labels: tx
-        .select()
-        .from(labels)
-        .orderBy(labels.createdAt)
-        .all()
-        .map((row) => ({
-          id: row.id,
-          name: row.name,
-          folderId: row.folderId,
-          document: parseDocumentJson(row.document),
-          createdAt: row.createdAt,
-          updatedAt: row.updatedAt,
-          lastPrintedAt: row.lastPrintedAt,
-        })),
       sizes: tx.select().from(labelSizes).orderBy(labelSizes.createdAt).all(),
       settings: readStoredSettings(tx),
     })),
   ),
 
   /**
-   * Adds the content of a backup without changing anything that exists. What is already here in the
-   * same state is skipped, so importing a file twice is harmless. A label that has been edited since
-   * is added a second time under a new id. Settings apply only where the user has not chosen one.
+   * Adds folders, sizes and settings without changing anything that exists. A folder that is here
+   * under the same id or name is used instead. Settings apply only where the user has not chosen
+   * one. `folderIds` tells where the labels of each folder belong.
    */
-  import: publicProcedure.input(backupFileSchema).mutation(({ ctx, input }) =>
+  importRest: publicProcedure.input(backupRestSchema).mutation(({ ctx, input }) =>
     ctx.db.transaction((tx) => {
-      const added = { labels: 0, folders: 0, sizes: 0 }
-      const unchanged = { labels: 0, folders: 0, sizes: 0 }
-      let invalidLabels = 0
+      const added = { folders: 0, sizes: 0 }
+      const unchanged = { folders: 0, sizes: 0 }
 
       const existingFolders = tx.select().from(folders).all()
-      const folderIds = new Map<string, string>()
+      const folderIds: { from: string; to: string }[] = []
       for (const folder of input.folders) {
         const same =
-          existingFolders.find((other) => other.id === folder.id && other.name === folder.name) ??
-          existingFolders.find((other) => other.name === folder.name)
+          // The same folder, perhaps renamed since.
+          existingFolders.find((other) => other.id === folder.id) ??
+          existingFolders.find((other) => isSameFolderName(other.name, folder.name))
+        folderIds.push({ from: folder.id, to: same?.id ?? folder.id })
         if (same) {
-          folderIds.set(folder.id, same.id)
           unchanged.folders++
           continue
         }
-        const isTaken = existingFolders.some((other) => other.id === folder.id)
-        const row = { ...folder, id: isTaken ? createId() : folder.id }
-        tx.insert(folders).values(row).run()
-        existingFolders.push(row)
-        folderIds.set(folder.id, row.id)
+        tx.insert(folders).values(folder).run()
+        existingFolders.push(folder)
         added.folders++
-      }
-
-      const existingLabels = new Map(
-        tx
-          .select({ id: labels.id, name: labels.name, document: labels.document })
-          .from(labels)
-          .all()
-          .map((row) => [row.id, row]),
-      )
-      for (const label of input.labels) {
-        const document = tryMigrate(label.document)
-        if (!document) {
-          invalidLabels++
-          continue
-        }
-        const existing = existingLabels.get(label.id)
-        if (
-          existing?.name === label.name &&
-          isDeepStrictEqual(tryMigrate(JSON.parse(existing.document)), document)
-        ) {
-          unchanged.labels++
-          continue
-        }
-        const row = {
-          id: existing ? createId() : label.id,
-          name: label.name,
-          folderId: label.folderId ? (folderIds.get(label.folderId) ?? null) : null,
-          ...toDocumentColumns(document),
-          createdAt: label.createdAt,
-          updatedAt: label.updatedAt,
-          lastPrintedAt: label.lastPrintedAt,
-        }
-        tx.insert(labels).values(row).run()
-        existingLabels.set(row.id, row)
-        added.labels++
       }
 
       const existingSizes = tx.select().from(labelSizes).all()
@@ -146,7 +186,58 @@ export const backupRouter = router({
       const newSettings: Partial<Settings> = settingsSchema.partial().parse(imported)
       writeSettings(tx, newSettings)
 
-      return { added, unchanged, invalidLabels, settings: Object.keys(newSettings).length }
+      return { added, unchanged, folderIds, settings: Object.keys(newSettings).length }
     }),
   ),
+
+  /**
+   * Adds a batch of labels; `folderId` is one of this server. Labels that are here in the same state
+   * are skipped. One that has been edited since is added a second time, but only once, however
+   * often the file is imported.
+   */
+  importLabels: publicProcedure
+    .input(z.object({ labels: z.array(backupLabelSchema).max(BACKUP_BATCH.labels) }))
+    .mutation(({ ctx, input }) =>
+      ctx.db.transaction((tx) => {
+        const result = { added: 0, unchanged: 0, invalid: 0 }
+        const existingFolders = tx.select({ id: folders.id }).from(folders).all()
+        const folderIds = new Set(existingFolders.map((folder) => folder.id))
+        const find = (id: string) =>
+          tx
+            .select({ name: labels.name, document: labels.document })
+            .from(labels)
+            .where(eq(labels.id, id))
+            .get()
+
+        for (const label of input.labels) {
+          const document = tryMigrate(label.document)
+          if (!document) {
+            result.invalid++
+            continue
+          }
+          const existing = find(label.id)
+          const isSame =
+            existing?.name === label.name &&
+            isDeepStrictEqual(tryMigrate(tryParseJson(existing.document)), document)
+          const id = existing ? getCopyId(label) : label.id
+          if (isSame || (existing && find(id))) {
+            result.unchanged++
+            continue
+          }
+          tx.insert(labels)
+            .values({
+              id,
+              name: label.name,
+              folderId: label.folderId && folderIds.has(label.folderId) ? label.folderId : null,
+              ...toDocumentColumns(document),
+              createdAt: label.createdAt,
+              updatedAt: label.updatedAt,
+              lastPrintedAt: label.lastPrintedAt,
+            })
+            .run()
+          result.added++
+        }
+        return result
+      }),
+    ),
 })
