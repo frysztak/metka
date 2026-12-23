@@ -1,6 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import { PrinterIcon } from 'lucide-react'
 import { getRollSizeName, usePrinterRoll } from '@/features/label-size/printer-roll'
+import { StateDot } from '@/features/print/printer-status'
+import { getProblemText } from '@/features/print/texts'
+import { usePrinters } from '@/features/print/use-printers'
 import { useSettings } from '@/lib/use-settings'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
@@ -9,13 +12,22 @@ import { m } from '@/paraglide/messages'
 export function PrinterCard() {
   const { settings } = useSettings()
   const { printer, roll } = usePrinterRoll()
-  const details = printer
-    ? [
-        printer.connected ? m.home_printer_connected() : m.home_printer_disconnected(),
-        ...(printer.batteryPercent === null ? [] : [`${printer.batteryPercent}%`]),
-        ...(roll ? [getRollSizeName(roll, settings.units)] : []),
-      ].join(' · ')
-    : m.home_printer_none_body()
+  const { active } = usePrinters()
+  const problem = active?.problem ?? null
+  const state = active?.state ?? 'disconnected'
+  const stateText = problem
+    ? getProblemText(problem)
+    : state === 'connected'
+      ? m.home_printer_connected()
+      : state === 'connecting'
+        ? m.printers_state_connecting()
+        : m.home_printer_disconnected()
+  // Like in the header, a problem takes the place of the battery.
+  const battery = problem ? null : (printer?.batteryPercent ?? null)
+  const details = [
+    ...(battery === null ? [] : [`${battery}%`]),
+    ...(roll ? [getRollSizeName(roll, settings.units)] : []),
+  ]
 
   return (
     <Link
@@ -33,15 +45,19 @@ export function PrinterCard() {
           {printer?.name ?? m.home_printer_none()}
         </span>
         <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
-          {printer && (
-            <span
-              className={cn(
-                'size-[7px] shrink-0 rounded-full',
-                printer.connected ? 'bg-success' : 'bg-border-strong',
-              )}
-            />
-          )}
-          <span className="truncate">{details}</span>
+          {printer && <StateDot state={state} problem={problem} />}
+          <span className="truncate">
+            {printer ? (
+              <>
+                <span className={cn(problem && 'text-amber-700 dark:text-amber-400')}>
+                  {stateText}
+                </span>
+                {details.map((detail) => ` · ${detail}`)}
+              </>
+            ) : (
+              m.home_printer_none_body()
+            )}
+          </span>
         </span>
       </span>
       <span className="shrink-0 text-sm font-medium">
