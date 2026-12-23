@@ -1,15 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { PageHeader } from '@/components/layout/page-header'
-import { PageMessage } from '@/components/layout/page-message'
-import { m } from '@/paraglide/messages'
+import { parseHomeSearch } from '@/features/home/folder-filter'
+import { HomePage } from '@/features/home/home-page'
 
-export const Route = createFileRoute('/_app/')({ component: LabelsPage })
-
-function LabelsPage() {
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title={m.nav_labels()} />
-      <PageMessage title={m.home_empty_title()} body={m.home_empty_body()} />
-    </div>
-  )
-}
+export const Route = createFileRoute('/_app/')({
+  validateSearch: parseHomeSearch,
+  component: HomePage,
+})

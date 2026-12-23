@@ -1,15 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { PageHeader } from '@/components/layout/page-header'
-import { PageMessage } from '@/components/layout/page-message'
-import { m } from '@/paraglide/messages'
+import { TemplatesPage } from '@/features/templates/templates-page'
+import { templateCategories, type TemplateCategory } from '@/lib/label/templates'
 
-export const Route = createFileRoute('/_app/templates')({ component: TemplatesPage })
-
-function TemplatesPage() {
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title={m.nav_templates()} />
-      <PageMessage title={m.placeholder_body()} />
-    </div>
-  )
-}
+export const Route = createFileRoute('/_app/templates')({
+  validateSearch: (search: Record<string, unknown>): { category?: TemplateCategory } => {
+    const category = templateCategories.find((value) => value === search.category)
+    return category ? { category } : {}
+  },
+  component: TemplatesPage,
+})
