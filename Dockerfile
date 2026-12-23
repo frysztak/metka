@@ -6,6 +6,7 @@ RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run build && mkdir /data
 
+# The x64 runtime of Bun 1.4 and newer needs SSE4.2, but no AVX2, and is the same as its "baseline" build.
 # glibc only: the executable contains the Bun runtime, the server, client assets and migrations.
 FROM gcr.io/distroless/base-debian13:nonroot
 COPY --from=build /app/dist/metka /usr/local/bin/metka

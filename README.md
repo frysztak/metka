@@ -18,12 +18,20 @@ To store them in a directory of the host instead, replace the volume by a bind m
 mkdir -p data && sudo chown -R 65532:65532 data
 ```
 
+Do the same after copying or restoring files there as root. Metka does not start with a database that it cannot write.
+
+The container health check turns "unhealthy" if Metka has failed to write to the database, for example because the disk is full, and "healthy" again once writing works.
+
+On x64, the image needs a processor with SSE4.2: Intel Nehalem, AMD Bulldozer or anything newer. AVX2 is not needed.
+
 ## HTTPS
 
 Browsers allow Bluetooth, USB and installing the app only on `http://localhost` or over HTTPS. To use Metka from another device, do one of the following:
 
 - put it behind a reverse proxy that terminates HTTPS (Caddy, Traefik, nginx), or
 - set `TLS_CERT_FILE` and `TLS_KEY_FILE`; Metka then serves HTTPS itself. `compose.yaml` has an example. The certificate must be trusted by the device.
+
+If a file is missing, unreadable or does not fit the other one, Metka says which and does not start.
 
 ## Host names and reverse proxies
 
@@ -84,3 +92,9 @@ bun run start
 ## Backups
 
 Settings > Export all saves labels, folders, sizes and settings to one `.json` file of any size. Importing it adds what is missing and never overwrites anything, so an import that was interrupted can simply be repeated. Printers are not part of a backup.
+
+## Upgrading
+
+A new version upgrades the database when it starts. Before that, stop Metka and copy the data directory, or at least export a backup in the settings.
+
+Downgrading is not supported. A version that finds a database of a newer one does not start and leaves the database as it is; start the newer version again, or restore the copy from before the upgrade.

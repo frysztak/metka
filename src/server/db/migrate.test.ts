@@ -1,7 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { migrationsModulePath, renderMigrationsModule } from '../../../scripts/embed-migrations'
-import { applyMigrations, type EmbeddedMigration } from './migrate'
+import { StartupError } from '../startup-error'
+import { applyMigrations, assertMigrationsKnown, type EmbeddedMigration } from './migrate'
 import { migrations } from './migrations.gen'
 
 const first: EmbeddedMigration = {
@@ -46,4 +47,28 @@ test('a database from the first release upgrades and keeps its settings', () => 
     { key: 'units', value: '"in"' },
   ])
   expect(sqlite.query('SELECT * FROM labels').all()).toEqual([])
+})
+
+test('a database of a newer version is refused and stays as it is', () => {
+  const sqlite = new Database(':memory:')
+  applyMigrations(sqlite, [first, second])
+  const before = sqlite.serialize()
+  const open = () => assertMigrationsKnown(sqlite, [first])
+  expect(open).toThrow(StartupError)
+  expect(open).toThrow(
+    'newest migration is b of 1970-01-01; this version knows migrations up to 0000_a',
+  )
+  expect(sqlite.serialize()).toEqual(before)
+  // An unknown migration counts even if it is older than the ones that are known.
+  sqlite.run('UPDATE __drizzle_migrations SET created_at = 0 WHERE hash = ?', ['b'])
+  expect(open).toThrow(StartupError)
+})
+
+test('databases of this version, of older ones and new ones are accepted', () => {
+  const sqlite = new Database(':memory:')
+  assertMigrationsKnown(sqlite, [first, second])
+  applyMigrations(sqlite, [first])
+  assertMigrationsKnown(sqlite, [first, second])
+  applyMigrations(sqlite, [first, second])
+  assertMigrationsKnown(sqlite, [first, second])
 })

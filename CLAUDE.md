@@ -22,6 +22,7 @@ Stack: TanStack Start (SPA mode), React 19 + React Compiler, tRPC 11 + TanStack 
 - `src/components/ui/` shadcn components (not linted or formatted). `src/components/layout/` shell. `src/components/` shared.
 - `src/lib/` client code: `trpc.ts`, `theme.ts`, `pwa.ts`, `printing/` (framework-free printer drivers), `label/` (document model and rendering, see below). `label/index.ts` and `settings.ts` are shared with the server.
 - `src/server/` server code: `db/`, `trpc/`, `http/guard.ts` (host, origin and content type checks, security headers). Client code may only `import type` from here.
+- Errors that keep the server from starting: throw `StartupError` with a message that says what to do.
 - `server/main.ts` production entry: TLS, health check, shutdown. `server/app.ts` answers the requests: static assets, API, SPA fallback; test HTTP behaviour there.
 - `scripts/build.ts` the whole production build. `messages/{en,pl}.json` translations. `drizzle/` SQL migrations.
 - `docs/design/*.dc.html` design reference. Match it.
@@ -49,7 +50,7 @@ TypeScript strict, no `any`, no `!`, no enums (use `as const` unions), named exp
 - **Message**: add the key to both `messages/en.json` and `messages/pl.json`, call `m.key()` from `@/paraglide/messages`.
 - **Changed answer of a query**: if clients cannot work with the old one, increase `API_CACHE_VERSION` in `scripts/api-cache.ts`; the offline cache may still hold it.
 - **shadcn component**: `bunx --bun shadcn@latest add <name>` (style `base-vega`). These are Base UI: use the `render` prop, not `asChild`.
-- **Migration**: edit `src/server/db/schema.ts`, run `bun run db:generate`, commit `drizzle/` and `migrations.gen.ts`. They are applied at server start.
+- **Migration**: edit `src/server/db/schema.ts`, run `bun run db:generate`, commit `drizzle/` and `migrations.gen.ts`. They are applied at server start. Never edit a released one: a database with a migration whose hash is unknown counts as newer and is refused.
 
 ## Gotchas
 

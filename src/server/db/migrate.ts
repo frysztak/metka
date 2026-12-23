@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import { StartupError } from '../startup-error'
 
 export interface EmbeddedMigration {
   tag: string
@@ -6,6 +7,41 @@ export interface EmbeddedMigration {
   createdAt: number
   hash: string
   statements: readonly string[]
+}
+
+const day = (time: number) => new Date(time).toISOString().slice(0, 10)
+
+/**
+ * Refuses a database that a newer version has migrated; what this version reads and writes may no
+ * longer fit it. Only reads. The bookkeeping table has hashes of the SQL and times, but no names.
+ * @throws {StartupError}
+ */
+export function assertMigrationsKnown(
+  sqlite: Database,
+  migrations: readonly EmbeddedMigration[],
+): void {
+  const table = sqlite
+    .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'")
+    .get()
+  if (!table) return
+  const known = new Set(migrations.map((migration) => migration.hash))
+  const unknown = sqlite
+    .query<{ hash: string; createdAt: number }, []>(
+      'SELECT hash, created_at AS createdAt FROM __drizzle_migrations ORDER BY created_at',
+    )
+    .all()
+    .filter((row) => !known.has(row.hash))
+  const newest = unknown.at(-1)
+  if (!newest) return
+  const newestKnown = migrations.at(-1)
+  throw new StartupError(
+    [
+      `The database ${sqlite.filename} was used with a newer version of Metka, which is required to open it.`,
+      `Its newest migration is ${newest.hash.slice(0, 12)} of ${day(newest.createdAt)}; ` +
+        `this version knows migrations up to ${newestKnown ? `${newestKnown.tag} of ${day(newestKnown.createdAt)}` : 'none'}.`,
+      'Start the newer version again, or restore a copy of the data directory from before the upgrade. Nothing has been changed.',
+    ].join('\n'),
+  )
 }
 
 /**
