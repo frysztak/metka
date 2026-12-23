@@ -31,7 +31,7 @@ import type { LabelIssue } from '@/lib/label/render'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { patchText, setRect } from '../commands'
-import { useEditorContext } from '../context'
+import { useEditor, useEditorContext } from '../context'
 import {
   ChoiceField,
   Field,
@@ -320,6 +320,7 @@ function SerialFields({ element }: { element: SerialElement }) {
 
 function ImageFields({ element }: { element: ImageElement }) {
   const { store, pickImage } = useEditorContext()
+  const isPreview = useEditor((state) => state.preview)
   const patch = usePatch(element)
   return (
     <>
@@ -356,7 +357,9 @@ function ImageFields({ element }: { element: ImageElement }) {
           }}
           onValueCommitted={() => store.seal()}
         />
-        <p className="text-xs text-muted-foreground">{m.editor_image_preview_hint()}</p>
+        {!isPreview && (
+          <p className="text-xs text-muted-foreground">{m.editor_image_preview_hint()}</p>
+        )}
       </Group>
       <Group label={m.editor_image_fit()}>
         <Segments

@@ -906,5 +906,6 @@
   "print_issues_more": "And {count} more. Open the label in the editor to see them all.",
   "printers_model_escpos": "ESC/POS printer",
   "printers_model_m220_alternative": "Phomemo M220 (alternative commands)",
-  "printers_vendor_generic": "Generic"
+  "printers_vendor_generic": "Generic",
+  "editor_pinch_to_zoom_fit": "Pinch to zoom · {percent}%, fit to screen"
 }

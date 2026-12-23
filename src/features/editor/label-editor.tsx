@@ -42,6 +42,7 @@ import { EditorStore } from './model/store'
 import { isAboutDocument } from './save-retry'
 import { ConflictDialog, LeaveGuard, SaveBanner, useSaving } from './saving'
 import { type OpenedLabel, useCopy } from './use-copy'
+import { useFocusFallback } from './use-focus-fallback'
 import { type RunShortcut, useEditorKeyboard } from './use-keyboard'
 
 const GRID_KEY = 'metka-editor-grid'
@@ -92,6 +93,8 @@ export function LabelEditor({ label, name, onReplace }: LabelEditorProps) {
   const canvas = useRef<CanvasHandle>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const replacedImage = useRef<string | null>(null)
+  // Not twice with a double click, while the dialog closes.
+  const isIconPicked = useRef(false)
   useDocumentTitle(`${name} · Metka`)
 
   useEffect(() => {
@@ -108,13 +111,15 @@ export function LabelEditor({ label, name, onReplace }: LabelEditorProps) {
     })
   }, [store])
 
+  const focusCanvas = useCallback(() => canvas.current?.focus(), [])
+  useFocusFallback(focusCanvas)
   const context = useMemo((): EditorContextValue => {
-    const focusCanvas = () => canvas.current?.focus()
     const pickFile = (replacedId: string | null) => {
       replacedImage.current = replacedId
       fileInput.current?.click()
     }
     const pickIcon = (ids: readonly string[]) => {
+      isIconPicked.current = false
       setIconTargets(ids)
       setDialog('icon')
     }
@@ -135,7 +140,7 @@ export function LabelEditor({ label, name, onReplace }: LabelEditorProps) {
         if (type === 'text' && isDesktop && added) store.startEditing(added)
       },
     }
-  }, [store, isDesktop])
+  }, [store, isDesktop, focusCanvas])
 
   const onFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? [])
@@ -149,6 +154,8 @@ export function LabelEditor({ label, name, onReplace }: LabelEditorProps) {
   }
 
   const onPickIcon = (icon: string) => {
+    if (isIconPicked.current) return
+    isIconPicked.current = true
     if (iconTargets.length > 0) store.patch(iconTargets, { icon })
     else insertElement(store, { ...createLocalizedElement('icon'), icon })
     setDialog(null)

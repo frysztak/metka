@@ -1,7 +1,7 @@
 import type { LabelDocument } from '@/lib/label'
 import { trpcClient } from '@/lib/trpc'
 
-export interface SavedCopy {
+interface SavedCopy {
   id: string
   revision: number
   document: LabelDocument
@@ -9,33 +9,46 @@ export interface SavedCopy {
 
 type Api = Pick<typeof trpcClient, 'labels'>
 
-/**
- * Creates a label from what is in the editor, including changes made while that takes. Returns its
- * id. `created` keeps the new label if it fails half way, for the next attempt.
- */
-export async function saveAsNew(
-  options: {
-    name: string
-    created: { current: SavedCopy | null }
-    getDocument: () => LabelDocument
-  },
-  api: Api = trpcClient,
-): Promise<string> {
-  const { name, created, getDocument } = options
-  if (!created.current) {
-    const document = getDocument()
-    const { id, revision } = await api.labels.create.mutate({ name, document })
-    created.current = { id, revision, document }
+/** Saves the content of the editor as a new label, however often and however fast it is asked to. */
+export class LabelCopier {
+  /** Kept after a failure half way: the next attempt continues with it instead of creating another. */
+  #created: SavedCopy | null = null
+  #running: Promise<string> | null = null
+  readonly #api: Api
+
+  constructor(api: Api = trpcClient) {
+    this.#api = api
   }
-  let copy = created.current
-  while (getDocument() !== copy.document) {
-    const document = getDocument()
-    const { id, revision: baseRevision } = copy
-    // oxlint-disable-next-line no-await-in-loop -- until nothing has changed in the meantime
-    const result = await api.labels.updateDocument.mutate({ id, document, baseRevision })
-    const { revision } = result.status === 'saved' ? result.label : result.current
-    copy = { id, revision, document: result.status === 'saved' ? document : copy.document }
-    created.current = copy
+
+  get isSaving(): boolean {
+    return this.#running !== null
   }
-  return copy.id
+
+  /** Includes changes made while it takes. Returns the id. Called meanwhile, it joins the first call. */
+  save(name: string, getDocument: () => LabelDocument): Promise<string> {
+    this.#running ??= this.#save(name, getDocument).finally(() => {
+      this.#running = null
+    })
+    return this.#running
+  }
+
+  async #save(name: string, getDocument: () => LabelDocument): Promise<string> {
+    const { labels } = this.#api
+    if (!this.#created) {
+      const document = getDocument()
+      const { id, revision } = await labels.create.mutate({ name, document })
+      this.#created = { id, revision, document }
+    }
+    let copy = this.#created
+    while (getDocument() !== copy.document) {
+      const document = getDocument()
+      const { id, revision: baseRevision } = copy
+      // oxlint-disable-next-line no-await-in-loop -- until nothing has changed in the meantime
+      const result = await labels.updateDocument.mutate({ id, document, baseRevision })
+      const { revision } = result.status === 'saved' ? result.label : result.current
+      copy = { id, revision, document: result.status === 'saved' ? document : copy.document }
+      this.#created = copy
+    }
+    return copy.id
+  }
 }

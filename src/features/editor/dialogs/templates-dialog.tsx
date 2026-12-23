@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LabelCanvas } from '@/components/label-canvas'
 import { Button } from '@/components/ui/button'
 import { createId } from '@/lib/id'
@@ -39,11 +39,18 @@ export function TemplatesDialog({ open, onOpenChange }: TemplatesDialogProps) {
   const isEmpty = useDocument().elements.length === 0
   const [selected, setSelected] = useState<LabelTemplate | null>(null)
 
+  // Not twice with a double click, while the dialog closes.
+  const isDone = useRef(false)
+  useEffect(() => {
+    if (open) isDone.current = false
+  }, [open])
+
   const insert = (mode: 'add' | 'replace') => {
-    if (!selected) return
+    if (!selected || isDone.current) return
     const elements = getTemplateElements(selected, store.document)
     if (mode === 'replace') replaceContent(store, elements)
     else if (!insertElements(store, elements)) return
+    isDone.current = true
     onOpenChange(false)
   }
 

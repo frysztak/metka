@@ -930,5 +930,6 @@
   "print_issues_more": "I jeszcze {count}. Otwórz etykietę w edytorze, aby zobaczyć wszystkie.",
   "printers_model_escpos": "Drukarka ESC/POS",
   "printers_model_m220_alternative": "Phomemo M220 (alternatywne polecenia)",
-  "printers_vendor_generic": "Inne"
+  "printers_vendor_generic": "Inne",
+  "editor_pinch_to_zoom_fit": "Uszczypnij, aby powiększyć · {percent}%, dopasuj do ekranu"
 }

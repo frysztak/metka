@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { AppShell } from '@/components/layout/app-shell'
 import { PageMessage } from '@/components/layout/page-message'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -56,20 +57,31 @@ export function EditorPage({ id }: { id: string }) {
 }
 
 function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const isMissing = isNotFound(error)
+  if (isNotFound(error)) {
+    return (
+      <AppShell>
+        <PageMessage title={m.editor_not_found_title()} body={m.editor_not_found_body()}>
+          <BackLink />
+        </PageMessage>
+      </AppShell>
+    )
+  }
   return (
     <main className="flex h-dvh items-center justify-center p-4">
-      <PageMessage
-        title={isMissing ? m.editor_not_found_title() : m.editor_load_failed_title()}
-        body={isMissing ? m.editor_not_found_body() : m.editor_load_failed_body()}
-      >
+      <PageMessage title={m.editor_load_failed_title()} body={m.editor_load_failed_body()}>
         <div className="flex gap-2">
-          {!isMissing && <Button onClick={onRetry}>{m.action_retry()}</Button>}
-          <Link to="/" className={cn(buttonVariants({ variant: 'outline' }))}>
-            {m.editor_back()}
-          </Link>
+          <Button onClick={onRetry}>{m.action_retry()}</Button>
+          <BackLink />
         </div>
       </PageMessage>
     </main>
+  )
+}
+
+function BackLink() {
+  return (
+    <Link to="/" className={cn(buttonVariants({ variant: 'outline' }))}>
+      {m.editor_back()}
+    </Link>
   )
 }

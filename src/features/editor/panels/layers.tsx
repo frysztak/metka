@@ -42,7 +42,7 @@ interface LayersListProps {
 
 /** All elements, the topmost first. Also the way to select and reorder them without a mouse. */
 export function LayersList({ isLarge = false }: LayersListProps) {
-  const { store } = useEditorContext()
+  const { store, focusCanvas } = useEditorContext()
   const elements = useDocument().elements.toReversed()
   const selection = useEditor(getSelection)
   const [renamedId, setRenamedId] = useState<string | null>(null)
@@ -95,8 +95,16 @@ export function LayersList({ isLarge = false }: LayersListProps) {
     } else if (key === 'Delete' || key === 'Backspace') {
       event.preventDefault()
       event.stopPropagation()
+      const index = elements.indexOf(element)
       if (!selection.includes(element.id)) store.select([element.id])
       removeSelected(store)
+      // To the layer that has moved up, for deleting the next one.
+      requestAnimationFrame(() => {
+        const rows = Array.from(list.current?.querySelectorAll<HTMLElement>('[data-layer]') ?? [])
+        const next = rows[Math.min(index, rows.length - 1)]
+        if (next) next.focus()
+        else focusCanvas()
+      })
     }
   }
 
@@ -257,6 +265,12 @@ interface LayerRowProps {
 function LayerRow(props: LayerRowProps) {
   const { element, isSelected, isLarge, isDragged } = props
   const { store } = useEditorContext()
+  const button = useRef<HTMLButtonElement>(null)
+  const isReturning = useRef(false)
+  useEffect(() => {
+    if (!props.isRenaming && isReturning.current) button.current?.focus()
+    isReturning.current = false
+  }, [props.isRenaming])
   const Icon = elementIcons[element.type]
   const name = getLayerName(element)
   const iconSize = isLarge ? 'size-5' : 'size-4'
@@ -303,9 +317,16 @@ function LayerRow(props: LayerRowProps) {
         <GripVerticalIcon className={isLarge ? 'size-5' : 'size-3.5'} strokeWidth={1.75} />
       </span>
       {props.isRenaming ? (
-        <NameInput element={element} onDone={() => props.onRename(false)} />
+        <NameInput
+          element={element}
+          onDone={(isByKey) => {
+            isReturning.current = isByKey
+            props.onRename(false)
+          }}
+        />
       ) : (
         <button
+          ref={button}
           type="button"
           data-layer=""
           aria-pressed={isSelected}
@@ -369,9 +390,12 @@ function LayerRow(props: LayerRowProps) {
   )
 }
 
-function NameInput({ element, onDone }: { element: LabelElement; onDone: () => void }) {
+/** `isByKey`: not left with Tab or a click. */
+function NameInput(props: { element: LabelElement; onDone: (isByKey: boolean) => void }) {
+  const { element, onDone } = props
   const { store } = useEditorContext()
   const isCancelled = useRef(false)
+  const isByKey = useRef(false)
   return (
     <input
       // oxlint-disable-next-line jsx-a11y/no-autofocus -- replaces the text the user double-clicked
@@ -383,14 +407,18 @@ function NameInput({ element, onDone }: { element: LabelElement; onDone: () => v
       onFocus={(event) => event.target.select()}
       onBlur={(event) => {
         if (!isCancelled.current) store.patch([element.id], { name: event.target.value.trim() })
-        onDone()
+        onDone(isByKey.current)
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()
           isCancelled.current = true
         }
-        if (event.key === 'Escape' || event.key === 'Enter') event.currentTarget.blur()
+        if (event.key !== 'Escape' && event.key !== 'Enter') return
+        // Or Enter would press the button that takes the place of the field.
+        event.preventDefault()
+        isByKey.current = true
+        event.currentTarget.blur()
       }}
       className="h-6.5 min-w-0 flex-1 rounded-xs border bg-background px-1.5 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring lg:text-[13px]"
     />
