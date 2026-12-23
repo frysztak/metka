@@ -9,3 +9,4 @@ data/
 *.log
 .DS_Store
 certs/
+project.inlang/cache/
