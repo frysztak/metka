@@ -10,3 +10,6 @@ data/
 .DS_Store
 certs/
 project.inlang/cache/
+
+# Agent worktrees
+.claude/worktrees/
