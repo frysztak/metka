@@ -1,4 +1,6 @@
 import type { Database } from 'bun:sqlite'
+import { statfsSync } from 'node:fs'
+import { dirname } from 'node:path'
 
 /**
  * Commits a change that changes nothing. SQLite opens a file read-only if it may not write it, and
@@ -22,11 +24,22 @@ export function noteWriteFailure(sqlite: Database, error: unknown): void {
   }
 }
 
+/** The largest label, once in the write-ahead log and once in the database, and some more. */
+const MIN_FREE_BYTES = 64 * 1024 * 1024
+
+/** On a full disk the tiny change of `probeWrite` may still fit, although no label does. */
+function hasSpace({ filename }: Database): boolean {
+  if (!filename || filename === ':memory:') return true
+  const { bavail, bsize } = statfsSync(dirname(filename))
+  return bavail * bsize >= MIN_FREE_BYTES
+}
+
 /** Whether writing still fails after it has failed before. Costs nothing as long as all is well. */
 export function hasWriteFailed(sqlite: Database): boolean {
   if (!failing.has(sqlite)) return false
   try {
     probeWrite(sqlite)
+    if (!hasSpace(sqlite)) return true
     failing.delete(sqlite)
     return false
   } catch {
