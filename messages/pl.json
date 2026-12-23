@@ -922,5 +922,13 @@
   "printers_unfinished_status": "Do czasu jej dokończenia drukarka nie poda stanu baterii ani etykiet.",
   "printers_unfinished_action": "Dokończ teraz",
   "printers_finish_interrupted": "Kończ przerwane etykiety",
-  "printers_finish_interrupted_hint": "Wyłącz, jeśli po utracie połączenia i ponownym drukowaniu wychodzi dodatkowa etykieta albo nie wychodzi żadna."
+  "printers_finish_interrupted_hint": "Wyłącz, jeśli po utracie połączenia i ponownym drukowaniu wychodzi dodatkowa etykieta albo nie wychodzi żadna.",
+  "notifications_label": "Powiadomienia",
+  "print_more": "Wydrukuj jeszcze {count}",
+  "print_connected_again": "Drukarka jest znowu połączona.",
+  "print_issues_title": "Niektóre elementy mogą wydrukować się źle albo wcale",
+  "print_issues_more": "I jeszcze {count}. Otwórz etykietę w edytorze, aby zobaczyć wszystkie.",
+  "printers_model_escpos": "Drukarka ESC/POS",
+  "printers_model_m220_alternative": "Phomemo M220 (alternatywne polecenia)",
+  "printers_vendor_generic": "Inne"
 }

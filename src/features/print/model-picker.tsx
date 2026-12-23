@@ -7,6 +7,7 @@ import type { DiscoveredPrinter, DriverConfig, PrinterDriver } from '@/lib/print
 import { m } from '@/paraglide/messages'
 import { DriverConfigFields } from './driver-config-fields'
 import { InfoBox } from './info-box'
+import { getModelName, getVendorName } from './printer-names'
 import { useFocusOnMount } from './initial-focus'
 import { driverRegistry } from './session'
 import { getVerificationText } from './texts'
@@ -29,6 +30,7 @@ export const isUnknownDevice = ({ matches }: DiscoveredPrinter) =>
 
 /** Asks which model a device is. Most printers only tell their serial number. */
 export function ModelPicker(props: {
+  headingLevel: 2 | 3
   device: DiscoveredPrinter
   isBusy: boolean
   error: string | null
@@ -36,6 +38,7 @@ export function ModelPicker(props: {
   onSubmit: (model: { driver: PrinterDriver; config?: DriverConfig }) => void
 }) {
   const { device, isBusy, error, onBack, onSubmit } = props
+  const Heading = `h${props.headingLevel}` as const
   const id = useId()
   const [driverId, setDriverId] = useState<string | null>(null)
   const [config, setConfig] = useState<DriverConfig>({})
@@ -53,14 +56,14 @@ export function ModelPicker(props: {
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h3
+        <Heading
           ref={heading}
           id={`${id}-title`}
           tabIndex={-1}
           className="text-base font-semibold outline-none"
         >
           {m.printers_model_title()}
-        </h3>
+        </Heading>
         <p className="text-[13px] leading-normal text-muted-foreground">
           {isUnknownDevice(device)
             ? m.printers_model_unknown({ name })
@@ -76,7 +79,7 @@ export function ModelPicker(props: {
         {groups.map((group) => (
           <fieldset key={group.vendor}>
             <legend className="w-full border-b bg-muted px-3.5 py-1.5 text-xs font-medium text-muted-foreground">
-              {group.vendor}
+              {getVendorName(group.vendor)}
             </legend>
             {group.drivers.map((item) => (
               <Radio.Root
@@ -88,7 +91,7 @@ export function ModelPicker(props: {
                   <Radio.Indicator className="size-1.5 rounded-full bg-primary-foreground" />
                 </span>
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-sm font-medium">{item.name}</span>
+                  <span className="text-sm font-medium">{getModelName(item)}</span>
                   <span className="text-xs text-muted-foreground">
                     {getVerificationText(item.verification)}
                   </span>

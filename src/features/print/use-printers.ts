@@ -8,10 +8,11 @@ import {
   type SavedPrinter,
   type UnfinishedLabel,
 } from './connections'
+import { withPrinterName } from './printer-names'
 import { getLoadedRoll, type LoadedRoll } from './rolls'
 import { connections, printTasks } from './session'
 
-/** A saved printer together with its connection. */
+/** A saved printer, named in the language of the app, together with its connection. */
 export interface PrinterView {
   printer: SavedPrinter
   /** `null` for system printers and for models this version does not know. */
@@ -62,7 +63,8 @@ export function usePrinters() {
     connections.getSnapshot,
   )
   const pause = useSyncExternalStore(printTasks.subscribe, getPause, getPause)
-  const printers = (query.data ?? []).map((printer): PrinterView => {
+  const printers = (query.data ?? []).map((saved): PrinterView => {
+    const printer = withPrinterName(saved)
     const link = links.get(printer.id) ?? OFFLINE_LINK
     const isSystem = printer.transport === 'system'
     const driver = connections.getDriver(printer)

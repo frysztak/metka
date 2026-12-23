@@ -7,7 +7,7 @@ import { getPrintSize } from './rolls'
  * A multiple of most label printers' resolution would be ideal, but the driver scales anyway. Large labels
  * get less, so that they do not use up the memory.
  */
-const SYSTEM_DPI = 600
+export const SYSTEM_DPI = 600
 
 export interface PrintPage {
   /** URL of the picture. */

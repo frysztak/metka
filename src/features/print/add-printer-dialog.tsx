@@ -49,6 +49,7 @@ export function AddPrinterDialog(props: {
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-5 sm:px-6">
           <TaskLine />
           <AddPrinterPanel
+            headingLevel={3}
             onAdded={(printer) => {
               onOpenChange(false)
               onAdded?.(printer)

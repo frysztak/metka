@@ -4,7 +4,7 @@ import { m } from '@/paraglide/messages'
 import { printTasks } from './session'
 import { getRetryText, getTaskTitle, getWarningTexts } from './task-texts'
 import { useCountdown } from './use-countdown'
-import { usePrintTask } from './use-printers'
+import { usePrinters, usePrintTask } from './use-printers'
 
 /** How long a dialog that stays open shows what became of a task that needs no attention. */
 const FINISHED_MS = 60_000
@@ -12,10 +12,13 @@ const FINISHED_MS = 60_000
 /** The print task in one line, for dialogs: its toast stays away while they are open. */
 export function TaskLine() {
   const task = usePrintTask()
+  const { printers } = usePrinters()
   const isDone = task?.result != null && task.result.outcome !== 'failed'
   useCountdown(isDone ? FINISHED_MS : null, false, () => printTasks.dismiss(task?.id))
   if (!task) return null
   const { result, job, isCancelling } = task
+  const isConnected =
+    printers.find(({ printer }) => printer.id === task.spec.printer.id)?.state === 'connected'
   const isFailed = result?.outcome === 'failed'
   const isPaused = !result && !isCancelling && job?.pauseReason != null
   const Icon = isFailed || isPaused ? TriangleAlertIcon : result ? CheckIcon : PrinterIcon
@@ -62,7 +65,7 @@ export function TaskLine() {
             className={small}
             onClick={() => void printTasks.retry()}
           >
-            {getRetryText(task)}
+            {getRetryText(task, isConnected)}
           </Button>
         )}
       </span>

@@ -32,6 +32,7 @@ import { DensitySlider } from './density-slider'
 import { InfoBox } from './info-box'
 import { useInitialFocus } from './initial-focus'
 import { MismatchDialog } from './mismatch-dialog'
+import { PrintIssues, usePrintIssues } from './print-issues'
 import { PrintPreview } from './print-preview'
 import { createLabelSpec } from './print-spec'
 import { saveSettings } from './printer-actions'
@@ -39,7 +40,7 @@ import { StateDot } from './printer-status'
 import { RollSelect } from './roll-select'
 import { fitToRoll, getLoadedRoll, getPrintSize, matchesRoll, type Roll } from './rolls'
 import { connections, printTasks } from './session'
-import { printWithSystem } from './system-print'
+import { printWithSystem, SYSTEM_DPI } from './system-print'
 import { TaskLine } from './task-line'
 import { getUnfinishedText } from './task-texts'
 import { getErrorText, getSpeedName, getTransportName } from './texts'
@@ -119,6 +120,7 @@ function PrintForm(props: {
   const driver = active?.driver ?? null
   const capabilities = driver?.capabilities ?? null
   const chosen = draft?.printerId === active?.printer.id ? draft : null
+  const issues = usePrintIssues(document, capabilities?.dpi ?? SYSTEM_DPI)
   const density =
     chosen?.density ?? active?.printer.density ?? capabilities?.density?.default ?? null
   const speed = chosen?.speed ?? active?.printer.speed ?? capabilities?.defaultSpeed ?? null
@@ -316,6 +318,7 @@ function PrintForm(props: {
           <InfoBox>{getUnfinishedText(active.unfinished)}</InfoBox>
         )}
         {errorText && <InfoBox isError>{errorText}</InfoBox>}
+        <PrintIssues id={`${id}-issues`} document={document} issues={issues} />
         <TaskLine />
       </div>
 
@@ -327,6 +330,7 @@ function PrintForm(props: {
         </DialogClose>
         <Button
           className="h-9.5 gap-2 px-4 max-md:h-11 max-md:flex-2"
+          aria-describedby={issues.length > 0 ? `${id}-issues` : undefined}
           disabled={
             !active || copies === null || isBusy || isPrinting || (!active.isSystem && !driver)
           }

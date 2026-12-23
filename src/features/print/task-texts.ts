@@ -20,13 +20,19 @@ export function getTaskTitle(task: PrintTask): string {
   return m.print_progress({ current: earlierCopies + job.currentCopy, total: spec.copies })
 }
 
-/** Label of the button that prints what is missing. */
-export function getRetryText({ spec, completedCopies, result }: PrintTask): string {
+/** Whether a task failed because of the connection. */
+export function isConnectionProblem({ result }: PrintTask): boolean {
   const code = result?.error?.code
-  if (code !== 'disconnected' && code !== 'connect-failed') return m.action_retry()
-  return completedCopies > 0
-    ? m.print_reconnect_more({ count: spec.copies - completedCopies })
-    : m.print_reconnect()
+  return code === 'disconnected' || code === 'connect-failed'
+}
+
+/** Label of the button that prints what is missing. The printer may be connected again by now. */
+export function getRetryText(task: PrintTask, isConnected: boolean): string {
+  const { spec, completedCopies } = task
+  const count = spec.copies - completedCopies
+  if (!isConnectionProblem(task)) return m.action_retry()
+  if (isConnected) return completedCopies > 0 ? m.print_more({ count }) : m.print_submit({ count })
+  return completedCopies > 0 ? m.print_reconnect_more({ count }) : m.print_reconnect()
 }
 
 /** The most pressing first. */

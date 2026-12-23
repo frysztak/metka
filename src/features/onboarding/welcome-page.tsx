@@ -201,6 +201,7 @@ function ConnectPrinter(props: {
       ) : (
         <>
           <AddPrinterPanel
+            headingLevel={2}
             onAdded={({ name, transport }) => {
               setIsAdding(false)
               setAnnouncement(

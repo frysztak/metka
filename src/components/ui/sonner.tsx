@@ -1,13 +1,23 @@
+import { ClientOnly } from "@tanstack/react-router"
 import { useTheme } from "@/lib/theme"
+import { m } from "@/paraglide/messages"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
-const Toaster = ({ ...props }: ToasterProps) => {
+// The label depends on the language, which the prerendered shell must not.
+const Toaster = (props: ToasterProps) => (
+  <ClientOnly>
+    <LocalizedToaster {...props} />
+  </ClientOnly>
+)
+
+const LocalizedToaster = ({ ...props }: ToasterProps) => {
   const theme = useTheme()
 
   return (
     <Sonner
       theme={theme}
+      containerAriaLabel={m.notifications_label()}
       // Above the tab bar and, where there is one, the floating button of the page.
       className="toaster group [--toast-bottom:calc(4.75rem+env(safe-area-inset-bottom))] in-[body:has([data-floating-button])]:[--toast-bottom:calc(9.25rem+env(safe-area-inset-bottom))] md:[--toast-bottom:24px]"
       // Print progress must not hide behind a later toast.

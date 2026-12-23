@@ -98,7 +98,7 @@ export async function updatePrinter(
   const defined = Object.fromEntries(
     Object.entries(columns).filter(([, value]) => value !== undefined),
   )
-  cachePrinter({ ...printer, ...defined })
+  cachePrinter({ ...printer, ...defined, ...(name !== undefined && { nameIsAuto: false }) })
   try {
     let saved = printer
     if (Object.keys(settings).length > 0)

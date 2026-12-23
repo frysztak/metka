@@ -39,6 +39,7 @@ import { printTestLabel, saveSettings } from './printer-actions'
 import { RollSelect } from './roll-select'
 import type { Roll } from './rolls'
 import { driverRegistry, removePrinter, setDefaultPrinter } from './session'
+import { getModelName, getVendorName } from './printer-names'
 import { TaskLine } from './task-line'
 import { getAlignmentName, getSpeedName, getTransportName, getVerificationText } from './texts'
 import { touchTargets } from './touch'
@@ -296,16 +297,16 @@ function ModelField(props: {
         <Select value={driver?.id ?? null} disabled={isLocked} onValueChange={change}>
           <SelectTrigger id={id} className="w-full px-3 max-md:h-11!">
             <span className="min-w-0 flex-1 truncate text-left">
-              {driver?.name ?? m.printers_model_choose()}
+              {driver ? getModelName(driver) : m.printers_model_choose()}
             </span>
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false} className="max-h-80">
             {getModelGroups(kind).map(({ vendor, drivers }) => (
               <SelectGroup key={vendor}>
-                <SelectLabel>{vendor}</SelectLabel>
+                <SelectLabel>{getVendorName(vendor)}</SelectLabel>
                 {drivers.map((item) => (
                   <SelectItem key={item.id} value={item.id} className="pointer-coarse:min-h-11">
-                    {item.name}
+                    {getModelName(item)}
                   </SelectItem>
                 ))}
               </SelectGroup>

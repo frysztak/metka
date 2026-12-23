@@ -24,7 +24,13 @@ import { CompactNotice, Notice } from './notice'
 import { rollFromSize } from './rolls'
 import { saveSettings } from './printer-actions'
 import { printTasks } from './session'
-import { getRetryText, getTaskTitle, getUnfinishedText, getWarningTexts } from './task-texts'
+import {
+  getRetryText,
+  getTaskTitle,
+  getUnfinishedText,
+  getWarningTexts,
+  isConnectionProblem,
+} from './task-texts'
 import type { PrintTask } from './tasks'
 import { getErrorText } from './texts'
 import { touchTargets } from './touch'
@@ -199,7 +205,9 @@ function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null
   const { printers } = usePrinters()
   const { spec, completedCopies } = task
   const { printer } = spec
-  const unfinished = printers.find((view) => view.printer.id === printer.id)?.unfinished
+  const view = printers.find((other) => other.printer.id === printer.id)
+  const unfinished = view?.unfinished
+  const isConnected = view?.state === 'connected'
   const kind =
     printer.transport === 'usb' || printer.transport === 'bluetooth' ? printer.transport : null
   const printed = m.print_partly_printed({ count: completedCopies, total: spec.copies })
@@ -249,7 +257,16 @@ function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null
   }
 
   const isLost = error?.code === 'disconnected'
-  const canConnect = isLost || error?.code === 'connect-failed'
+  const canConnect = isConnectionProblem(task)
+  // Advice on connecting is of no use any more once that has worked.
+  const hint =
+    canConnect && isConnected
+      ? m.print_connected_again()
+      : isLost
+        ? kind === 'usb'
+          ? m.print_lost_hint_usb()
+          : m.print_lost_hint()
+        : error && getErrorText(error, kind)
   return (
     <Card>
       <Notice
@@ -260,8 +277,8 @@ function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null
         title={isLost ? m.print_lost_title({ name: printer.name }) : m.print_failed_title()}
         body={
           isLost
-            ? `${printed} ${m.print_lost_check()} ${kind === 'usb' ? m.print_lost_hint_usb() : m.print_lost_hint()}`
-            : `${completedCopies > 0 ? `${printed} ` : ''}${error ? getErrorText(error, kind) : ''}`
+            ? `${printed} ${m.print_lost_check()} ${hint}`
+            : `${completedCopies > 0 ? `${printed} ` : ''}${hint ?? ''}`
         }
       >
         {unfinished && (
@@ -272,7 +289,7 @@ function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null
         <div className="flex flex-wrap justify-end gap-2">
           {close}
           <Button className={small} onClick={() => void printTasks.retry()}>
-            {getRetryText(task)}
+            {getRetryText(task, isConnected)}
           </Button>
         </div>
       </Notice>

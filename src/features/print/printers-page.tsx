@@ -55,18 +55,18 @@ export function PrintersPage() {
       )}
 
       {connected.length > 0 && (
-        <ul
-          aria-label={m.printers_group_connected()}
-          className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-3"
-        >
-          {connected.map((view) => (
-            <PrinterCard
-              key={view.printer.id}
-              view={view}
-              onOpen={() => setOpenId(view.printer.id)}
-            />
-          ))}
-        </ul>
+        <section>
+          <h2 className="sr-only">{m.printers_group_connected()}</h2>
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {connected.map((view) => (
+              <PrinterCard
+                key={view.printer.id}
+                view={view}
+                onOpen={() => setOpenId(view.printer.id)}
+              />
+            ))}
+          </ul>
+        </section>
       )}
 
       {others.length > 0 && (

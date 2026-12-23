@@ -31,6 +31,7 @@ import { InfoBox } from './info-box'
 import { useFocusOnMount } from './initial-focus'
 import { isUnknownDevice, ModelPicker } from './model-picker'
 import { hasSharedSerial } from './open-pages'
+import { getModelName, withPrinterName } from './printer-names'
 import { addSystemPrinter, connections, driverRegistry } from './session'
 import { getErrorText, getRollName, getUnsupportedText } from './texts'
 import { touchArea } from './touch'
@@ -87,7 +88,12 @@ function usePermittedPrinters() {
 }
 
 /** Everything about adding a printer, for the dialog and the first-run screens. */
-export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) => void }) {
+export function AddPrinterPanel(props: {
+  onAdded: (printer: SavedPrinter) => void
+  /** One below that of the heading around it. */
+  headingLevel: 2 | 3
+}) {
+  const { onAdded, headingLevel } = props
   const support = getPrintingSupport()
   const [tab, setTab] = useState<Tab>(support.bluetooth || !support.usb ? 'bluetooth' : 'usb')
   /** What is being connected: a device id, `choose`, `all`, `system` or `virtual`. */
@@ -116,7 +122,7 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
     setError(null)
     try {
       const printer = await withAbort(action(signal), signal)
-      if (printer) onAdded(printer)
+      if (printer) onAdded(withPrinterName(printer))
     } catch (cause) {
       // Closing the chooser is a decision, not a problem.
       const isWanted = signal.aborted || (isPrintError(cause) && cause.code === 'chooser-cancelled')
@@ -195,6 +201,7 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
     return (
       <div className="flex flex-col gap-4">
         <ModelPicker
+          headingLevel={headingLevel}
           device={unidentified.device}
           isBusy={busy !== null}
           error={errorText}
@@ -210,7 +217,7 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
     return (
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <StepTitle>{m.printers_known_title()}</StepTitle>
+          <StepTitle level={headingLevel}>{m.printers_known_title()}</StepTitle>
           <p className="text-[13px] leading-normal text-muted-foreground">
             {m.printers_known_body({
               device: device.name || m.printers_model_unnamed(),
@@ -376,12 +383,13 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
 const link =
   'font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline disabled:opacity-50'
 
-function StepTitle({ children }: { children: ReactNode }) {
+function StepTitle({ level, children }: { level: 2 | 3; children: ReactNode }) {
+  const Heading = `h${level}` as const
   const ref = useFocusOnMount<HTMLHeadingElement>()
   return (
-    <h3 ref={ref} tabIndex={-1} className="text-[15px] font-semibold outline-none">
+    <Heading ref={ref} tabIndex={-1} className="text-[15px] font-semibold outline-none">
       {children}
-    </h3>
+    </Heading>
   )
 }
 
@@ -470,7 +478,7 @@ function DeviceTab(props: {
                 icon={isUnknown ? CircleHelpIcon : PrinterIcon}
                 isMuted={isUnknown}
                 name={
-                  (device.certain && device.matches[0]?.driver.name) ||
+                  (device.certain && device.matches[0] && getModelName(device.matches[0].driver)) ||
                   device.name ||
                   m.printers_model_unnamed()
                 }

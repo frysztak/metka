@@ -898,5 +898,13 @@
   "printers_unfinished_status": "The printer cannot report its battery and labels until it is completed.",
   "printers_unfinished_action": "Complete it now",
   "printers_finish_interrupted": "Complete interrupted labels",
-  "printers_finish_interrupted_hint": "Turn off if an extra label comes out, or none at all, when you print again after the connection was lost."
+  "printers_finish_interrupted_hint": "Turn off if an extra label comes out, or none at all, when you print again after the connection was lost.",
+  "notifications_label": "Notifications",
+  "print_more": "Print {count} more",
+  "print_connected_again": "The printer is connected again.",
+  "print_issues_title": "Some elements may print wrong or not at all",
+  "print_issues_more": "And {count} more. Open the label in the editor to see them all.",
+  "printers_model_escpos": "ESC/POS printer",
+  "printers_model_m220_alternative": "Phomemo M220 (alternative commands)",
+  "printers_vendor_generic": "Generic"
 }
