@@ -42,5 +42,13 @@ export const migrations: readonly EmbeddedMigration[] = [
       "ALTER TABLE `printers` ADD `ble_chunk_delay_ms` integer;",
       "ALTER TABLE `printers` ADD `copy_delay_ms` integer;"
     ]
+  },
+  {
+    "tag": "0004_printer_auto_name",
+    "createdAt": 1798036257574,
+    "hash": "0e915679a87e8404b88845b4e6490e5ceca234bcfdd6ed5a9a5b0fdc0e3724d2",
+    "statements": [
+      "ALTER TABLE `printers` ADD `name_is_auto` integer DEFAULT false NOT NULL;"
+    ]
   }
 ]

@@ -50,6 +50,14 @@ const settingsInput = z.object({
   copyDelayMs: intWithin(TUNING_LIMITS.copyDelayMs).nullable().optional(),
 })
 
+/** `Phomemo M220 2` if there already is a `Phomemo M220`. */
+function getFreeName(name: string, taken: readonly { name: string }[]): string {
+  const isTaken = (value: string) => taken.some((printer) => printer.name === value)
+  let free = name
+  for (let number = 2; isTaken(free); number++) free = `${name} ${number}`
+  return free
+}
+
 type Printer = typeof printers.$inferSelect
 type Device = z.infer<typeof deviceInput>
 
@@ -94,7 +102,8 @@ export const printersRouter = router({
    * Call after every successful connection. Recognises a printer that is already saved: by `id` if
    * given, else by its Bluetooth id, its USB ids, or its Bluetooth name (every browser has its own
    * ids). A recognised printer keeps its name and settings. `separate` always adds a new one, for a
-   * second printer with the same name. The first printer becomes the default.
+   * second printer with the same name. A new printer gets a number if its name is taken. The first one
+   * becomes the default.
    */
   upsert: publicProcedure
     .input(deviceInput.extend({ id: idSchema.optional(), separate: z.boolean().default(false) }))
@@ -128,7 +137,8 @@ export const printersRouter = router({
           .values({
             ...device,
             id: createId(),
-            name,
+            name: getFreeName(name, saved),
+            nameIsAuto: true,
             bluetoothIds: bluetoothId ? [bluetoothId] : [],
             isDefault: !saved.some((printer) => printer.isDefault),
             createdAt: lastConnectedAt,
@@ -145,7 +155,7 @@ export const printersRouter = router({
       orNotFound(
         ctx.db
           .update(printers)
-          .set({ name: input.name })
+          .set({ name: input.name, nameIsAuto: false })
           .where(eq(printers.id, input.id))
           .returning()
           .get(),
@@ -169,15 +179,31 @@ export const printersRouter = router({
     }),
   ),
 
-  /** Remembers model, roll and print settings. Omitted ones stay, `null` resets to the default. */
+  /**
+   * Remembers model, roll and print settings. Omitted ones stay, `null` resets to the default. With
+   * another model, pass its name as well: a name the user has not changed follows it.
+   */
   updateSettings: publicProcedure
-    .input(byId.extend(settingsInput.shape))
-    .mutation(({ ctx, input: { id, ...values } }) => {
-      const row = Object.values(values).some((value) => value !== undefined)
-        ? ctx.db.update(printers).set(values).where(eq(printers.id, id)).returning().get()
-        : ctx.db.select().from(printers).where(eq(printers.id, id)).get()
-      return orNotFound(row, 'Printer')
-    }),
+    .input(byId.extend({ ...settingsInput.shape, modelName: nameSchema.optional() }))
+    .mutation(({ ctx, input: { id, modelName, ...values } }) =>
+      ctx.db.transaction((tx) => {
+        const saved = tx.select().from(printers).all()
+        const printer = orNotFound(
+          saved.find((row) => row.id === id),
+          'Printer',
+        )
+        const others = saved.filter((row) => row.id !== id)
+        const changes = {
+          ...values,
+          ...(modelName && printer.nameIsAuto && { name: getFreeName(modelName, others) }),
+        }
+        if (Object.values(changes).every((value) => value === undefined)) return printer
+        return orNotFound(
+          tx.update(printers).set(changes).where(eq(printers.id, id)).returning().get(),
+          'Printer',
+        )
+      }),
+    ),
 
   /** If it was the default, the most recently used of the others takes over. */
   delete: publicProcedure.input(byId).mutation(({ ctx, input }) =>

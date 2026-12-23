@@ -66,6 +66,8 @@ export const printers = sqliteTable(
     transport: text('transport', { enum: transportKinds }).notNull(),
     /** Shown to the user, editable. */
     name: text('name').notNull(),
+    /** Made from the model, so it follows the model until the user types another one. */
+    nameIsAuto: integer('name_is_auto', { mode: 'boolean' }).notNull().default(false),
     /** Name the device reports; recognises the printer in another browser. */
     deviceName: text('device_name'),
     /** Web Bluetooth `device.id`s. Every browser assigns its own to the same printer. */

@@ -254,6 +254,28 @@ describe('printers', () => {
     })
   })
 
+  test('names stay distinct and follow the model until the user types one', async () => {
+    const { caller } = setup()
+    const add = (bluetoothId: string) =>
+      caller.printers.upsert({ ...m220, bluetoothId, separate: true })
+    const [first, second, third] = [await add('a'), await add('b'), await add('c')]
+    expect([first.name, second.name, third.name]).toEqual([
+      'Phomemo M220',
+      'Phomemo M220 2',
+      'Phomemo M220 3',
+    ])
+    const change = (id: string, driverId: string, modelName: string) =>
+      caller.printers.updateSettings({ id, driverId, modelName })
+    expect(await change(second.id, 'phomemo-d30', 'Phomemo D30')).toMatchObject({
+      name: 'Phomemo D30',
+    })
+    expect(await change(third.id, 'phomemo-m220', 'Phomemo M220')).toMatchObject({
+      name: 'Phomemo M220 2',
+    })
+    await caller.printers.rename({ id: first.id, name: 'Kitchen' })
+    expect(await change(first.id, 'phomemo-d30', 'Phomemo D30')).toMatchObject({ name: 'Kitchen' })
+  })
+
   test('there is only one virtual printer', async () => {
     const { caller } = setup()
     const input = { driverId: 'virtual', transport: 'virtual', name: 'Virtual printer' } as const

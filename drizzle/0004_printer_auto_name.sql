@@ -1,0 +1,1 @@
+ALTER TABLE `printers` ADD `name_is_auto` integer DEFAULT false NOT NULL;
