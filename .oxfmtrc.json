@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "semi": false,
+  "singleQuote": true,
+  "printWidth": 100,
+  "ignorePatterns": [
+    "docs",
+    "drizzle",
+    "src/components/ui",
+    "src/paraglide",
+    "**/*.gen.ts",
+    "bun.lock"
+  ]
+}
