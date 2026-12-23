@@ -12,8 +12,8 @@ export interface ByteRange {
 }
 
 export interface ScannedFile {
-  /** The file with an empty list of labels. */
-  head: Blob
+  /** Pieces of the file that together are the same file with an empty list of labels. */
+  head: Blob[]
   /** One range for each entry of the top-level property `labels`, without the commas. */
   labels: ByteRange[]
 }
@@ -161,6 +161,6 @@ export async function scanBackup(file: Blob): Promise<ScannedFile> {
     void reader.cancel()
   }
   if (depth !== 0 || isInString) throw invalid()
-  const head = list ? new Blob([file.slice(0, list.start), file.slice(list.end)]) : file
+  const head = list ? [file.slice(0, list.start), file.slice(list.end, file.size)] : [file]
   return { head, labels }
 }

@@ -94,8 +94,9 @@ const failed = (code: DocumentErrorCode): ParsedFile => ({ kind: 'error', code }
 export async function openMetkaFile(file: Blob): Promise<ParsedFile> {
   try {
     const { head, labels } = await scanBackup(file)
-    if (head.size > MAX_HEAD_BYTES) return failed('too-large')
-    return parseHead(JSON.parse(await head.text()), file, labels)
+    if (head.reduce((sum, part) => sum + part.size, 0) > MAX_HEAD_BYTES) return failed('too-large')
+    const text = await Promise.all(head.map((part) => part.text()))
+    return parseHead(JSON.parse(text.join('')), file, labels)
   } catch (error) {
     // Not JSON, or the browser cannot read the file.
     return failed(error instanceof DocumentError ? error.code : 'invalid')
