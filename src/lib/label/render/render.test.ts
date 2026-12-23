@@ -1,0 +1,290 @@
+import { describe, expect, test } from 'bun:test'
+import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
+import { createDocument, createElement, getBounds, type LabelElement, symbologies } from '..'
+import { encodeBarcode, getCheckDigit, validateBarcode, validateQr } from '../codes'
+import { getIconPaths, iconCatalogue } from '../icons'
+import { fakeMeasurer, rasterizeRects } from '../testing'
+import { getLabelIssues } from './issues'
+import { type Pixels, rotatePixels, toMonochrome } from './monochrome'
+import { setPngResolution } from './png'
+import { reflow } from './reflow'
+import { type CodeShape, layoutBarcode, layoutQr, placeCodeOnGrid } from './scene'
+import { buildSvg } from './svg'
+import { layoutText, type TextStyle } from './text-layout'
+
+await prepareZXingModule({
+  overrides: {
+    wasmBinary: await Bun.file(
+      Bun.fileURLToPath(import.meta.resolve('zxing-wasm/reader/zxing_reader.wasm')),
+    ).arrayBuffer(),
+  },
+  fireImmediately: true,
+})
+
+async function decode(pixels: Pixels): Promise<string[]> {
+  const results = await readBarcodes(pixels as ImageData, { formats: [] })
+  return results.map((result) => `${result.format} ${result.text}`)
+}
+
+function toPixels(code: CodeShape, rotation: 0 | 90 | 180 | 270): Pixels {
+  // 40 dots of quiet zone on each side.
+  const turned = rotation % 180 !== 0
+  const width = (turned ? code.rows : code.columns) + 80
+  const height = (turned ? code.columns : code.rows) + 80
+  const dpi = 203
+  const center = { x: (width / 2 / dpi) * 25.4, y: (height / 2 / dpi) * 25.4 }
+  return rasterizeRects(width, height, placeCodeOnGrid(code, center, rotation, dpi))
+}
+
+const codesOf = (...elements: LabelElement[]) =>
+  getLabelIssues(createDocument({ shape: 'rect', width: 50, height: 30 }, elements), {
+    dpi: 203,
+    measurer: fakeMeasurer,
+  }).map((issue) => issue.code)
+
+describe('codes', () => {
+  const samples = {
+    code128: ['Metka-123', 'Code128 Metka-123'],
+    ean13: ['590123412345', 'EAN13 5901234123457'],
+    ean8: ['96385074', 'EAN8 96385074'],
+    // UPC-A is EAN-13 with a leading zero, which is how the decoder reports it.
+    upca: ['036000291452', 'EAN13 0036000291452'],
+    code39: ['METKA 39', 'Code39 METKA 39'],
+    itf: ['12345678', 'ITF 12345678'],
+  } as const
+
+  test.each(symbologies)('%s decodes and has bars of whole dots', async (symbology) => {
+    const [value, expected] = samples[symbology]
+    const element = createElement('barcode', { symbology, value, width: 48, height: 12 })
+    const layout = layoutBarcode(element, 203)
+    if (!layout) throw new Error('No barcode')
+    expect(layout.code.moduleDots).toBeGreaterThanOrEqual(2)
+    for (const rotation of [0, 90, 180, 270] as const) {
+      const rects = placeCodeOnGrid(layout.code, { x: 24.13, y: 9.77 }, rotation, 203)
+      expect(rects.flat().every(Number.isInteger)).toBe(true)
+    }
+    expect(await decode(toPixels(layout.code, 0))).toEqual([expected])
+  })
+
+  test('QR codes decode in every orientation, with Polish text', async () => {
+    const element = createElement('qr', { value: 'Zażółć gęślą jaźń', width: 20, height: 20 })
+    const code = layoutQr(element, 203)
+    if (!code) throw new Error('No QR code')
+    expect(code.columns).toBeLessThanOrEqual(160)
+    for (const rotation of [0, 90, 180, 270] as const) {
+      // oxlint-disable-next-line no-await-in-loop
+      expect(await decode(toPixels(code, rotation))).toEqual(['QRCode Zażółć gęślą jaźń'])
+    }
+  })
+
+  test('validation', () => {
+    expect(validateBarcode('code128', '')).toBe('empty')
+    expect(validateBarcode('code128', 'zażółć')).toBe('invalid-characters')
+    expect(validateBarcode('code39', 'abc')).toBe('invalid-characters')
+    expect(validateBarcode('ean13', '5901234123457')).toBeNull()
+    expect(validateBarcode('ean13', '5901234123450')).toBe('invalid-check-digit')
+    expect(validateBarcode('ean13', '59012')).toBe('invalid-length')
+    expect(validateBarcode('itf', '123')).toBe('invalid-length')
+    expect(validateBarcode('code128', 'x'.repeat(81))).toBe('too-long')
+    expect(validateQr('ą'.repeat(700), 'H')).toBe('too-long')
+    expect(getCheckDigit('03600029145')).toBe('2')
+    expect(encodeBarcode('ean8', '9638507')?.text).toBe('96385074')
+    expect(encodeBarcode('ean8', '1')).toBeNull()
+  })
+
+  test('issues', () => {
+    expect(codesOf(createElement('barcode', { value: '1', symbology: 'ean8' }))).toEqual([
+      'code-invalid-length',
+    ])
+    expect(codesOf(createElement('qr', { width: 2, height: 2 }))).toEqual(['code-too-small'])
+    expect(codesOf(createElement('qr', { x: 10, y: 5, rotation: 45 }))).toEqual(['code-tilted'])
+    expect(codesOf(createElement('icon', { icon: 'nope', x: 45 }))).toEqual([
+      'icon-unknown',
+      'outside-label',
+    ])
+    expect(codesOf(createElement('text', { fit: 'wrap', width: 3, height: 3 }))).toEqual([
+      'text-overflow',
+    ])
+    expect(codesOf(createElement('qr', { value: '', hidden: true }))).toEqual([])
+  })
+})
+
+describe('text layout', () => {
+  // 72 pt = 25.4 mm, so one character is 12.7 mm wide.
+  const style: TextStyle = {
+    fontFamily: 'geist',
+    fontSize: 72,
+    fontWeight: 400,
+    align: 'left',
+    verticalAlign: 'top',
+    lineHeight: 1,
+    letterSpacing: 0,
+    fit: 'wrap',
+  }
+  const textsOf = (text: string, width: number, overrides: Partial<TextStyle> = {}) =>
+    layoutText(text, { ...style, ...overrides }, { width, height: 100 }, fakeMeasurer).lines.map(
+      (line) => line.text,
+    )
+
+  test('wraps at spaces, then inside words, and keeps line breaks', () => {
+    expect(textsOf('ab cd ef', 12.7 * 5)).toEqual(['ab cd', 'ef'])
+    expect(textsOf('abcdef g', 12.7 * 4)).toEqual(['abcd', 'ef g'])
+    expect(textsOf('a\r\n\nb', 100)).toEqual(['a', '', 'b'])
+    expect(textsOf('ab cd', 1, { fit: 'hug' })).toEqual(['ab cd'])
+  })
+
+  test('aligns in both directions', () => {
+    const layout = layoutText(
+      'ab',
+      { ...style, align: 'right', verticalAlign: 'bottom' },
+      { width: 100, height: 100 },
+      fakeMeasurer,
+    )
+    expect(layout.lines[0]?.x).toBeCloseTo(100 - 25.4)
+    // Ascent + descent are 1.2 em in a line of 1 em, so 0.1 em stick out at either end.
+    expect(layout.lines[0]?.baseline).toBeCloseTo(100 - 25.4 + 0.8 * 25.4)
+  })
+
+  test('shrinks to the box without breaking words', () => {
+    const box = { width: 25.4, height: 10 }
+    const layout = layoutText('abcd', { ...style, fit: 'shrink' }, box, fakeMeasurer)
+    expect(layout.lines).toHaveLength(1)
+    expect(layout.overflows).toBe(false)
+    expect(layout.fontSize).toBeCloseTo(28.3, 0)
+  })
+
+  test('letter spacing goes between characters only', () => {
+    const layout = layoutText(
+      'abc',
+      { ...style, letterSpacing: 1 },
+      { width: 200, height: 50 },
+      fakeMeasurer,
+    )
+    expect(layout.width).toBeCloseTo(3.5 * 25.4)
+  })
+})
+
+describe('reflow', () => {
+  test('boxes follow the text, away from the aligned side', () => {
+    const text = createElement('text', {
+      content: 'abcd',
+      fontSize: 72,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 50,
+      align: 'right',
+      lineHeight: 1,
+    })
+    const document = createDocument({ shape: 'rect', width: 100, height: 50 }, [text])
+    const next = reflow(document, fakeMeasurer)
+    expect(next.elements[0]).toMatchObject({ x: 49.2, y: 0, width: 50.8, height: 25.4 })
+    expect(reflow(next, fakeMeasurer)).toBe(next)
+  })
+
+  test('the right edge of rotated text stays in place', () => {
+    const text = createElement('text', {
+      content: 'ab',
+      fontSize: 36,
+      x: 20,
+      y: 20,
+      width: 30,
+      height: 12.7,
+      align: 'left',
+      lineHeight: 1,
+      rotation: 90,
+    })
+    const document = createDocument({ shape: 'rect', width: 100, height: 100 }, [text])
+    const [element] = reflow(document, fakeMeasurer).elements
+    if (!element) throw new Error('No element')
+    // The text starts at the top when turned by 90 degrees.
+    expect(getBounds(element).y).toBeCloseTo(getBounds(text).y, 2)
+    expect(getBounds(element).height).toBeCloseTo(12.7, 2)
+  })
+
+  test('tape length follows the content', () => {
+    const line = createElement('line', { x: 2, y: 5, width: 61.03 })
+    const document = createDocument({ shape: 'tape', width: 40, height: 12 }, [line])
+    expect(reflow(document, fakeMeasurer).label.width).toBe(64.1)
+    const fixed = { ...document, label: { ...document.label, autoLength: false } }
+    expect(reflow(fixed, fakeMeasurer)).toBe(fixed)
+  })
+})
+
+const gray = (width: number, height: number, value: number, alpha = 255): Pixels => {
+  const data = new Uint8ClampedArray(width * height * 4)
+  for (let i = 0; i < data.length; i += 4) data.set([value, value, value, alpha], i)
+  return { width, height, data }
+}
+const blackShare = ({ data }: Pixels) =>
+  data.filter((value, index) => index % 4 === 0 && value === 0).length / (data.length / 4)
+const run = (pixels: Pixels, options: Parameters<typeof toMonochrome>[1]) => {
+  toMonochrome(pixels, options)
+  return blackShare(pixels)
+}
+
+describe('pixels', () => {
+  test('threshold, dither, inversion and transparency', () => {
+    expect(run(gray(8, 8, 100), {})).toBe(1)
+    expect(run(gray(8, 8, 100), { threshold: 90 })).toBe(0)
+    expect(run(gray(8, 8, 100), { invert: true })).toBe(0)
+    expect(run(gray(8, 8, 0, 0), {})).toBe(0)
+    expect(run(gray(64, 64, 191), { mode: 'dither' })).toBeCloseTo(0.25, 1)
+    expect(run(gray(64, 64, 64), { mode: 'dither' })).toBeCloseTo(0.75, 1)
+    const transparent = gray(2, 2, 0, 0)
+    toMonochrome(transparent, { keepTransparency: true })
+    expect(transparent.data[3]).toBe(0)
+  })
+
+  test('rotates clockwise', () => {
+    // 1 2 3
+    const pixels: Pixels = {
+      width: 3,
+      height: 1,
+      data: new Uint8ClampedArray([1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255]),
+    }
+    const reds = (rotation: 90 | 180 | 270) => {
+      const { width, height, data } = rotatePixels(pixels, rotation)
+      return [width, height, ...data.filter((_, index) => index % 4 === 0)]
+    }
+    expect(reds(90)).toEqual([1, 3, 1, 2, 3])
+    expect(reds(180)).toEqual([3, 1, 3, 2, 1])
+    expect(reds(270)).toEqual([1, 3, 3, 2, 1])
+  })
+
+  test('PNG resolution', () => {
+    // The checksum is part of the well-known chunk for 2835 dots per metre (72 dpi).
+    const png = setPngResolution(new Uint8Array(40), 2835 * 0.0254)
+    expect(png.length).toBe(61)
+    expect(Buffer.from(png.subarray(33, 54)).toString('hex')).toBe(
+      '000000097048597300000b1300000b1301009a9c18',
+    )
+  })
+})
+
+test('SVG escapes text and contains every element', () => {
+  const document = createDocument({ shape: 'round', width: 40, height: 40 }, [
+    createElement('text', { content: '<b>"A" & B</b>\u0001', invert: true }),
+    createElement('qr', { rotation: 90 }),
+    createElement('barcode'),
+    createElement('image', { invert: true }),
+    createElement('icon'),
+    createElement('line', { style: 'dashed' }),
+  ])
+  const svg = buildSvg(document, { measurer: fakeMeasurer })
+  expect(svg).toContain('width="40mm" height="40mm" viewBox="0 0 40 40"')
+  expect(svg).toContain('&lt;b&gt;&quot;A&quot; &amp; B&lt;/b&gt;</text>')
+  expect(svg).toContain('rotate(90 7.5 7.5)')
+  expect(svg).toContain('<image')
+  expect(svg).not.toContain('NaN')
+  expect(svg).not.toContain('undefined')
+})
+
+test('every icon can be drawn', () => {
+  expect(iconCatalogue.length).toBeGreaterThan(100)
+  for (const { id } of iconCatalogue) {
+    const paths = getIconPaths(id)
+    expect(paths?.length).toBeGreaterThan(0)
+    expect(paths?.join()).not.toMatch(/NaN|undefined/)
+  }
+})
