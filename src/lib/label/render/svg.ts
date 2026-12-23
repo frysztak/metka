@@ -8,17 +8,21 @@ import { getFont } from './fonts'
 import { buildScene, type SceneItem, type TextItem } from './scene'
 import type { TextMeasurer } from './text-layout'
 
+export interface TextOutline {
+  /** Path data in thousandths of the font size, from the start of the baseline. */
+  path: string
+  /** What the fonts do not have, with its distance from the start in em. */
+  rest: readonly { text: string; x: number }[]
+}
+
 export interface SvgOptions extends ContentContext {
   measurer: TextMeasurer
   /** Decides the size of barcode modules, as in print. Default 203. */
   dpi?: number
   /** White paper under the content. Default true. */
   background?: boolean
-  /**
-   * Path data for a text, in thousandths of its size from the start of its baseline. Texts without
-   * one stay text, which needs the font to be installed.
-   */
-  outline?: (item: TextItem) => string | null
+  /** Draws the letters. Otherwise text stays text, which needs the font to be installed. */
+  outline?: (item: TextItem) => TextOutline
   /** Throws if an element cannot be drawn, instead of leaving it out. */
   isStrict?: boolean
 }
@@ -85,14 +89,16 @@ function itemToSvg(
       return tag('rect', { x: item.x + inset, y: item.y + inset, width, height, rx, ...paint })
     }
     case 'text': {
-      const outline = options.outline?.(item)
-      if (outline !== undefined && outline !== null) {
+      if (options.outline) {
+        const { path, rest } = options.outline(item)
         const position = `translate(${roundMm(item.x)} ${roundMm(item.baseline)})`
         const scale = `scale(${(item.size / 1000).toFixed(8)})`
-        return (
-          outline &&
-          tag('path', { d: outline, transform: `${position} ${scale}`, fill: item.color })
+        const texts = rest.map(({ text, x }) =>
+          itemToSvg({ ...item, text, x: item.x + x * item.size }, element, { dpi }),
         )
+        const shapes =
+          path && tag('path', { d: path, transform: `${position} ${scale}`, fill: item.color })
+        return shapes + texts.join('')
       }
       const { family, generic } = getFont(item.font)
       return tag(

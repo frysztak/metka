@@ -888,5 +888,8 @@
   "editor_icons_nature": "Nature",
   "editor_position_rotated": "X and Y are the edges of the rotated element. W and H are its size before rotation.",
   "editor_server_unwritable": "The server cannot save anything right now. Check its disk space and file permissions. You can keep editing; changes are saved as soon as it works again. Do not close this page.",
-  "editor_server_error": "An error on the server prevented saving. It is tried again automatically. You can keep editing, but do not close this page."
+  "editor_server_error": "An error on the server prevented saving. It is tried again automatically. You can keep editing, but do not close this page.",
+  "export_svg_note": "Letters become shapes, so the file looks the same everywhere. Only characters that the chosen font does not have, such as emoji, stay text and may look different on other devices.",
+  "editor_copy_unconfirmed": "This is the version of {date} stored on this device. The server has not confirmed yet that it is the newest one.",
+  "editor_copy_replaced": "The server had a newer version of this label. It is open now."
 }

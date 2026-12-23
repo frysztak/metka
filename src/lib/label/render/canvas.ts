@@ -1,7 +1,7 @@
-import { type Box, getBounds, rotateVector } from '../geometry'
+import { type Box, getBounds, type Rect, rotateVector } from '../geometry'
 import type { ContentContext } from '../content'
 import type { ImageElement, LabelDocument } from '../schema'
-import { getCanvasSize } from '../size'
+import { getCanvasSize, type Size } from '../size'
 import { MM_PER_INCH } from '../units'
 import { canvasMeasurer, getFontCss } from './fonts'
 import { getLoadedImage } from './images'
@@ -320,6 +320,11 @@ function drawImage(painter: Painter, box: Box, image: ImageElement): void {
   context.drawImage(layer.canvas, left, top)
 }
 
+/** In place; transparency stays. */
+export function invertColors(data: Uint8ClampedArray): void {
+  for (let i = 0; i < data.length; i++) if (i % 4 !== 3) data[i] = 255 - (data[i] ?? 0)
+}
+
 const inverted = new WeakMap<ImageBitmap, OffscreenCanvas>()
 
 /** Not with `context.filter`: Safari ignores it, and clipping makes it unreliable elsewhere. */
@@ -329,13 +334,21 @@ function getInverted(bitmap: ImageBitmap): OffscreenCanvas {
     const { canvas, context } = createCanvas(bitmap.width, bitmap.height)
     context.drawImage(bitmap, 0, 0)
     const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height)
-    const { data } = pixels
-    for (let i = 0; i < data.length; i++) if (i % 4 !== 3) data[i] = 255 - (data[i] ?? 0)
+    invertColors(pixels.data)
     context.putImageData(pixels, 0, 0)
     result = canvas
     inverted.set(bitmap, result)
   }
   return result
+}
+
+/** Where a picture is drawn in its box. With `cover` it is larger than the box and has to be cut. */
+export function fitPicture(fit: ImageElement['fit'], picture: Size, box: Size): Rect {
+  if (fit === 'fill') return { x: 0, y: 0, width: box.width, height: box.height }
+  const ratios = [box.width / picture.width, box.height / picture.height] as const
+  const ratio = fit === 'contain' ? Math.min(...ratios) : Math.max(...ratios)
+  const [width, height] = [picture.width * ratio, picture.height * ratio]
+  return { x: (box.width - width) / 2, y: (box.height - height) / 2, width, height }
 }
 
 function drawFitted(
@@ -348,19 +361,13 @@ function drawFitted(
   const h = height * scale
   context.imageSmoothingEnabled = true
   context.imageSmoothingQuality = 'high'
-  if (fit === 'fill') {
-    context.drawImage(bitmap, 0, 0, w, h)
-    return
-  }
-  const ratios = [w / bitmap.width, h / bitmap.height] as const
   if (fit === 'cover') {
-    // Only the part that is seen is drawn, which needs no clipping.
-    const ratio = Math.max(...ratios)
-    const [sw, sh] = [w / ratio, h / ratio]
-    context.drawImage(bitmap, (bitmap.width - sw) / 2, (bitmap.height - sh) / 2, sw, sh, 0, 0, w, h)
-    return
+    // Not by drawing only a part of the picture: that is resampled differently, so labels would not
+    // print as they did before.
+    context.beginPath()
+    context.rect(0, 0, w, h)
+    context.clip()
   }
-  const ratio = Math.min(...ratios)
-  const [dw, dh] = [bitmap.width * ratio, bitmap.height * ratio]
-  context.drawImage(bitmap, (w - dw) / 2, (h - dh) / 2, dw, dh)
+  const rect = fitPicture(fit, bitmap, { width: w, height: h })
+  context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height)
 }

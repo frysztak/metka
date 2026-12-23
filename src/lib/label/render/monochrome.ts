@@ -22,9 +22,10 @@ export function toMonochrome(pixels: Pixels, options: MonochromeOptions = {}): v
   const { width, height, data } = pixels
   const gray = new Float32Array(width * height)
   for (let i = 0; i < gray.length; i++) {
-    const at = (channel: number) => data[i * 4 + channel] ?? 0
-    const alpha = at(3) / 255
-    const luminance = 0.299 * at(0) + 0.587 * at(1) + 0.114 * at(2)
+    const at = i * 4
+    const alpha = (data[at + 3] ?? 0) / 255
+    const luminance =
+      0.299 * (data[at] ?? 0) + 0.587 * (data[at + 1] ?? 0) + 0.114 * (data[at + 2] ?? 0)
     // With transparency kept, a half-transparent black edge pixel is a black one.
     const value = keepTransparency ? luminance : luminance * alpha + 255 * (1 - alpha)
     gray[i] = invert ? 255 - value : value
@@ -42,7 +43,10 @@ export function toMonochrome(pixels: Pixels, options: MonochromeOptions = {}): v
       const isTransparent = keepTransparency && (data[index * 4 + 3] ?? 0) < 128
       const value = (gray[index] ?? 255) + shift
       const output = value < limit ? 0 : 255
-      data.fill(output, index * 4, index * 4 + 3)
+      // One by one: `fill` or `set` for each pixel is several times slower.
+      data[index * 4] = output
+      data[index * 4 + 1] = output
+      data[index * 4 + 2] = output
       data[index * 4 + 3] = isTransparent ? 0 : 255
       if (mode === 'dither' && !isTransparent) {
         // Floyd-Steinberg. `shift` is added again for every pixel, so it must not be spread.
@@ -54,6 +58,15 @@ export function toMonochrome(pixels: Pixels, options: MonochromeOptions = {}): v
       }
     }
   }
+}
+
+/** Gives the white of a black and white image another colour, e.g. that of paper. In place. */
+export function tintWhite(pixels: Pixels, color: readonly [number, number, number]): void {
+  const { data, width, height } = pixels
+  // Whole pixels at once. Both sides are in the byte order of this machine.
+  const words = new Uint32Array(data.buffer, data.byteOffset, width * height)
+  const [tint = 0] = new Uint32Array(new Uint8Array([...color, 255]).buffer)
+  for (let i = 0; i < words.length; i++) if (words[i] === 0xffffffff) words[i] = tint
 }
 
 /** Turns an image clockwise. */

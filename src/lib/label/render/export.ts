@@ -7,7 +7,7 @@ import { DEFAULT_DPI } from './canvas'
 import { canvasMeasurer } from './fonts'
 import { getRasterSize, prepareLabel, type RasterOptions, renderToCanvas } from './pixels'
 import { setPngResolution } from './png'
-import { buildScene } from './scene'
+import { buildScene, type TextItem } from './scene'
 import { buildSvg, type SvgOptions } from './svg'
 
 export const exportResolutions = [203, 300, 600] as const
@@ -61,6 +61,15 @@ export async function labelToPdf(source: LabelDocument, options: RasterOptions):
   return new Blob([new Uint8Array(await pdf.save())], { type: 'application/pdf' })
 }
 
+async function getOutliner(texts: readonly TextItem[]) {
+  // Large, and only needed here.
+  const [{ createOutliner }, { outlineFonts }] = await Promise.all([
+    import('./outline'),
+    import('./outline-fonts'),
+  ])
+  return createOutliner(texts, outlineFonts, canvasMeasurer)
+}
+
 export async function labelToSvg(
   source: LabelDocument,
   options: ContentContext & Pick<SvgOptions, 'dpi' | 'background'> = {},
@@ -70,8 +79,6 @@ export async function labelToSvg(
   const texts = buildScene(document, all)
     .flatMap(({ items }) => items)
     .filter((item) => item.kind === 'text')
-  // Large, and only needed here.
-  const outline =
-    texts.length === 0 ? undefined : await (await import('./outline')).createOutliner(texts)
+  const outline = texts.length === 0 ? undefined : await getOutliner(texts)
   return buildSvg(document, { ...all, outline })
 }

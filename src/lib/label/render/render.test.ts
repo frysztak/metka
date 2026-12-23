@@ -12,9 +12,10 @@ import { encodeBarcode, getCheckDigit, validateBarcode, validateQr } from '../co
 import { getIconPaths, iconCatalogue } from '../icons'
 import { labelTemplates } from '../templates'
 import { fakeMeasurer, rasterizeRects } from '../testing'
+import { fitPicture, invertColors } from './canvas'
 import { getExportResolution } from './export'
 import { getLabelIssues } from './issues'
-import { type Pixels, rotatePixels, toMonochrome } from './monochrome'
+import { type Pixels, rotatePixels, tintWhite, toMonochrome } from './monochrome'
 import { setPngResolution } from './png'
 import { reflow } from './reflow'
 import { buildScene, type CodeShape, layoutBarcode, layoutQr, placeCodeOnGrid } from './scene'
@@ -422,8 +423,40 @@ test('an outline replaces the text of an SVG', () => {
   const document = createDocument({ shape: 'rect', width: 50, height: 30 }, [
     createElement('text', { content: 'Rice' }),
   ])
-  const svg = buildSvg(document, { measurer: fakeMeasurer, outline: () => 'M0 0L1 1Z' })
+  const svg = buildSvg(document, {
+    measurer: fakeMeasurer,
+    outline: () => ({ path: 'M0 0L1 1Z', rest: [] }),
+  })
   expect(svg).toContain('d="M0 0L1 1Z"')
   expect(svg).not.toContain('<text')
-  expect(buildSvg(document, { measurer: fakeMeasurer, outline: () => null })).toContain('<text')
+  const rest = [{ text: '😀', x: 2 }]
+  const mixed = buildSvg(document, {
+    measurer: fakeMeasurer,
+    outline: () => ({ path: 'M0 0L1 1Z', rest }),
+  })
+  expect(mixed).toContain('d="M0 0L1 1Z"')
+  expect(mixed).toMatch(/<text[^>]*>😀<\/text>/)
+  expect(mixed).not.toContain('Rice')
+})
+
+test('a cropped picture covers its box from the middle, others stay inside', () => {
+  const picture = { width: 200, height: 100 }
+  const box = { width: 50, height: 50 }
+  expect(fitPicture('cover', picture, box)).toEqual({ x: -25, y: 0, width: 100, height: 50 })
+  expect(fitPicture('contain', picture, box)).toEqual({ x: 0, y: 12.5, width: 50, height: 25 })
+  expect(fitPicture('fill', picture, box)).toEqual({ x: 0, y: 0, width: 50, height: 50 })
+  const tall = { width: 100, height: 200 }
+  expect(fitPicture('cover', tall, box)).toEqual({ x: 0, y: -25, width: 50, height: 100 })
+})
+
+test('inverting changes colours but not transparency', () => {
+  const data = new Uint8ClampedArray([0, 100, 255, 255, 10, 20, 30, 0])
+  invertColors(data)
+  expect([...data]).toEqual([255, 155, 0, 255, 245, 235, 225, 0])
+})
+
+test('only white gets the colour of the paper', () => {
+  const data = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255])
+  tintWhite({ data, width: 2, height: 1 }, [1, 2, 3])
+  expect([...data]).toEqual([0, 0, 0, 255, 1, 2, 3, 255])
 })

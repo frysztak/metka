@@ -912,5 +912,8 @@
   "editor_icons_nature": "Przyroda",
   "editor_position_rotated": "X i Y to krawędzie obróconego elementu. S i W to jego wymiary przed obrotem.",
   "editor_server_unwritable": "Serwer nie może teraz niczego zapisać. Sprawdź wolne miejsce na jego dysku i uprawnienia do plików. Możesz dalej edytować, zmiany zapiszą się, gdy tylko znów będzie to możliwe. Nie zamykaj tej strony.",
-  "editor_server_error": "Zapis nie udał się z powodu błędu serwera. Kolejne próby nastąpią automatycznie. Możesz dalej edytować, ale nie zamykaj tej strony."
+  "editor_server_error": "Zapis nie udał się z powodu błędu serwera. Kolejne próby nastąpią automatycznie. Możesz dalej edytować, ale nie zamykaj tej strony.",
+  "export_svg_note": "Litery stają się kształtami, więc plik wszędzie wygląda tak samo. Tylko znaki, których wybrana czcionka nie ma, na przykład emoji, pozostają tekstem i na innych urządzeniach mogą wyglądać inaczej.",
+  "editor_copy_unconfirmed": "To wersja z {date} zapisana na tym urządzeniu. Serwer jeszcze nie potwierdził, że jest najnowsza.",
+  "editor_copy_replaced": "Na serwerze była nowsza wersja tej etykiety. Została teraz otwarta."
 }

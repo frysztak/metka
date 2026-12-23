@@ -33,7 +33,13 @@ export {
   retainImages,
 } from './images'
 export { getLabelIssues, type IssueCode, type IssueOptions, type LabelIssue } from './issues'
-export { type MonochromeOptions, type Pixels, rotatePixels, toMonochrome } from './monochrome'
+export {
+  type MonochromeOptions,
+  type Pixels,
+  rotatePixels,
+  tintWhite,
+  toMonochrome,
+} from './monochrome'
 export {
   getRasterSize,
   prepareLabel,

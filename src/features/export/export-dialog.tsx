@@ -172,6 +172,11 @@ function ExportForm({ label, onDone }: Pick<ExportDialogProps, 'label'> & { onDo
             {m.export_json_note()}
           </p>
         )}
+        {format === 'svg' && (
+          <p className="rounded-lg bg-muted px-3.5 py-3 text-[13px] leading-normal text-subtle-foreground">
+            {m.export_svg_note()}
+          </p>
+        )}
         {status === 'failed' && (
           <p role="alert" className="text-[13px] text-destructive">
             {m.export_failed()}
