@@ -12,12 +12,12 @@ export interface TemplateFilter {
   category?: TemplateCategory
   /** Finds names and categories. */
   search?: string
-  /** What may be in the printer; a template has to fit one of them. */
-  rolls?: readonly LoadedRoll[]
+  /** Only templates that can be printed on it. */
+  roll?: LoadedRoll
 }
 
-export function filterTemplates({ category, search = '', rolls }: TemplateFilter): LabelTemplate[] {
-  const fitting = rolls && new Set(rolls.flatMap((roll) => getTemplatesForRoll(roll)))
+export function filterTemplates({ category, search = '', roll }: TemplateFilter): LabelTemplate[] {
+  const fitting = roll && new Set(getTemplatesForRoll(roll))
   return labelTemplates.filter(
     (template) =>
       (category === undefined || template.category === category) &&

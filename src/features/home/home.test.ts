@@ -28,6 +28,11 @@ describe('formatRelativeDay', () => {
   test('never lies in the future', () => {
     expect(format(12, 25)).toBe('today')
   })
+  test('survives timestamps that are not dates', () => {
+    for (const timestamp of [9e15, -9e15, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(formatRelativeDay(timestamp, now, 'en')).toBeNull()
+    }
+  })
 })
 
 test('labels are sorted the Polish way', () => {
@@ -63,7 +68,7 @@ test('templates are filtered by category, words and roll together', () => {
   expect(findIds({})).toHaveLength(16)
   expect(findIds({ category: 'cables' })).toEqual(['cable-flag', 'cable-tag'])
   expect(findIds({ search: ' FREEZER ' })).toEqual(['freezer-bag'])
-  const roll = { shape: 'rect', width: 40, height: 30 } as const
-  expect(findIds({ category: 'kitchen', rolls: [roll] })).toEqual(['freezer-bag'])
-  expect(findIds({ rolls: [] })).toEqual([])
+  const roll = { shape: 'rect', width: 40, height: 30, mediaType: 'gap' } as const
+  expect(findIds({ category: 'kitchen', roll })).toEqual(['freezer-bag'])
+  expect(findIds({ roll: { ...roll, shape: 'round' } })).toEqual([])
 })

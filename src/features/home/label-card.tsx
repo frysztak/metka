@@ -9,12 +9,19 @@ import {
   PencilIcon,
   Trash2Icon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { toast } from 'sonner'
 import { NameDialog } from '@/components/layout/name-dialog'
 import { focusPageTitle } from '@/components/layout/page-header'
 import { showMutationError, useIsOffline } from '@/components/layout/server-connection'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,6 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Spinner } from '@/components/ui/spinner'
 import { ExportDialog } from '@/features/export/export-dialog'
 import type { LabelShape } from '@/lib/label'
 import { getSizeName } from '@/lib/label/names'
@@ -63,7 +71,7 @@ export function LabelCard({ label }: { label: LabelSummary }) {
           <span className="truncate text-sm font-medium">{label.name}</span>
           <span className="truncate text-xs text-muted-foreground">
             {getSizeName(label, settings.units)}
-            <span className="max-md:hidden"> · {m.home_edited({ when: edited })}</span>
+            {edited && <span className="max-md:hidden"> · {m.home_edited({ when: edited })}</span>}
           </span>
         </span>
       </Link>
@@ -115,7 +123,7 @@ function LabelMenu({ label }: { label: LabelSummary }) {
               size="icon-sm"
               aria-label={m.home_actions({ name: label.name })}
               // On the picture where the pointer can reveal it, next to the name on phones.
-              className="absolute rounded-md shadow-none max-md:-right-1 max-md:bottom-0 max-md:size-9 max-md:border-transparent max-md:bg-transparent md:top-2 md:right-2 md:opacity-0 md:group-focus-within/card:opacity-100 md:group-hover/card:opacity-100 md:aria-expanded:opacity-100 md:pointer-coarse:opacity-100 dark:bg-background dark:hover:bg-muted max-md:dark:border-transparent max-md:dark:bg-transparent\"
+              className="absolute rounded-md shadow-none max-md:-right-1 max-md:bottom-0 max-md:size-9 max-md:border-transparent max-md:bg-transparent md:top-2 md:right-2 md:opacity-0 md:group-focus-within/card:opacity-100 md:group-hover/card:opacity-100 md:aria-expanded:opacity-100 md:pointer-coarse:opacity-100 dark:bg-background dark:hover:bg-muted max-md:dark:border-transparent max-md:dark:bg-transparent"
             />
           }
         >
@@ -201,13 +209,37 @@ function Action({ icon: Icon, label, ...item }: ActionProps) {
 /** The document is usually there already, from the thumbnail. */
 function LabelExport(props: { label: LabelSummary; open: boolean; onClose: () => void }) {
   const { label, open, onClose } = props
-  const query = useQuery({ ...labelThumbnailOptions(label), enabled: open })
-  if (!query.data) return null
+  const { data, error } = useQuery({ ...labelThumbnailOptions(label), enabled: open })
+  const loadError = open && !data ? error : null
+  const handleError = useEffectEvent((cause: unknown) => {
+    showMutationError(cause)
+    onClose()
+  })
+  useEffect(() => {
+    if (loadError) handleError(loadError)
+  }, [loadError])
+
+  const onOpenChange = (isOpen: boolean) => !isOpen && onClose()
+  if (!data) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent showCloseButton={false} className="sm:max-w-sm">
+          <DialogTitle className="flex items-center gap-2.5">
+            <Spinner aria-hidden="true" />
+            {m.home_export_loading()}
+          </DialogTitle>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>{m.shell_cancel()}</DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
   return (
     <ExportDialog
       open={open}
-      onOpenChange={(isOpen) => !isOpen && onClose()}
-      label={{ name: label.name, document: query.data.document }}
+      onOpenChange={onOpenChange}
+      label={{ name: label.name, document: data.document }}
     />
   )
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createLabelDefinition, parseLength } from '@/lib/label'
-import { getRollCandidates } from './printer-roll'
+import { toLoadedRoll } from './printer-roll'
 import {
   formatSideLimits,
   getDraftErrors,
@@ -81,14 +81,19 @@ describe('label size form', () => {
   })
 })
 
-describe('getRollCandidates', () => {
-  test('takes the shape from the saved roll if it is the same one', () => {
-    const saved = { shape: 'round', width: 40, height: 40, mediaType: 'gap' } as const
-    expect(getRollCandidates({ widthMm: 40, heightMm: 40 }, saved)).toEqual([saved])
-    expect(getRollCandidates({ widthMm: 50, heightMm: 30 }, saved).map((r) => r.shape)).toEqual([
-      'rect',
-      'tape',
-    ])
-    expect(getRollCandidates(null, saved)).toEqual([])
+test('a label for a tape does not take its length from the roll', () => {
+  const tapeRoll = { shape: 'tape', widthMm: 999, heightMm: 12, mediaType: 'continuous' } as const
+  expect(toLoadedRoll(tapeRoll)).toEqual({
+    shape: 'tape',
+    width: 40,
+    height: 12,
+    mediaType: 'continuous',
+  })
+  const roundRoll = { shape: 'round', widthMm: 50, heightMm: 50, mediaType: 'gap' } as const
+  expect(toLoadedRoll(roundRoll)).toEqual({
+    shape: 'round',
+    width: 50,
+    height: 50,
+    mediaType: 'gap',
   })
 })

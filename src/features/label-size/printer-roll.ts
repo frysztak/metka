@@ -1,35 +1,21 @@
-import { useQuery } from '@tanstack/react-query'
 import { type ActivePrinterInfo, useActivePrinter } from '@/features/print/api'
-import type { LabelDefinition } from '@/lib/label'
-import { trpc } from '@/lib/trpc'
+import { DEFAULT_TAPE_LENGTH, type LabelDefinition } from '@/lib/label'
 
-export type LoadedRoll = Pick<LabelDefinition, 'shape' | 'width' | 'height'> &
-  Partial<Pick<LabelDefinition, 'mediaType'>>
+export type LoadedRoll = Pick<LabelDefinition, 'shape' | 'width' | 'height' | 'mediaType'>
 
-/**
- * What may be loaded in a printer, best guess first. The active printer only tells the dimensions;
- * the shape is known if the roll saved with the printer has the same ones.
- */
-export function getRollCandidates(
-  roll: ActivePrinterInfo['roll'],
-  saved: LoadedRoll | null | undefined,
-): LoadedRoll[] {
-  if (!roll) return []
-  const { widthMm: width, heightMm: height } = roll
-  if (saved?.width === width && saved.height === height) return [saved]
-  return [
-    { shape: 'rect', width, height },
-    ...(width === height ? [{ shape: 'round', width, height } as const] : []),
-    { shape: 'tape', width, height },
-  ]
+export function toLoadedRoll(roll: NonNullable<ActivePrinterInfo['roll']>): LoadedRoll {
+  const { shape, widthMm, heightMm, mediaType } = roll
+  // A tape has no length of its own; this is where a label on it starts.
+  return {
+    shape,
+    width: shape === 'tape' ? DEFAULT_TAPE_LENGTH : widthMm,
+    height: heightMm,
+    mediaType,
+  }
 }
 
+/** The active printer and the size of a label for the roll in it. */
 export function usePrinterRoll() {
   const printer = useActivePrinter()
-  const printers = useQuery(
-    trpc.printers.list.queryOptions(undefined, { enabled: printer !== null }),
-  )
-  const saved = printers.data?.find((row) => row.id === printer?.id)?.roll
-  const candidates = getRollCandidates(printer?.roll ?? null, saved)
-  return { printer, candidates, roll: candidates[0] ?? null }
+  return { printer, roll: printer?.roll ? toLoadedRoll(printer.roll) : null }
 }
