@@ -121,6 +121,7 @@
   "shell_back": "Back",
   "shell_undo": "Undo",
   "shell_offline": "Cannot reach the server. You can view what was loaded earlier, but not change it.",
+  "shell_unwritable": "The server cannot save anything right now. Check its disk space and file permissions.",
   "shell_error_offline": "Cannot reach the server. Nothing was changed.",
   "shell_error_gone": "This no longer exists. It may have been deleted on another device.",
   "shell_error_failed": "That did not work. Nothing was changed.",

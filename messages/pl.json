@@ -121,6 +121,7 @@
   "shell_back": "Wstecz",
   "shell_undo": "Cofnij",
   "shell_offline": "Brak połączenia z serwerem. Możesz przeglądać wczytane wcześniej dane, ale nie możesz ich zmieniać.",
+  "shell_unwritable": "Serwer nie może teraz niczego zapisać. Sprawdź wolne miejsce na jego dysku i uprawnienia do plików.",
   "shell_error_offline": "Brak połączenia z serwerem. Niczego nie zmieniono.",
   "shell_error_gone": "Ten element już nie istnieje. Być może usunięto go na innym urządzeniu.",
   "shell_error_failed": "Nie udało się. Niczego nie zmieniono.",

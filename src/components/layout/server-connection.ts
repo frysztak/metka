@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { TRPCClientError } from '@trpc/client'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { queryClient, trpc } from '@/lib/trpc'
 import { m } from '@/paraglide/messages'
+import { getServerState } from './server-state'
 
 const CHECK_INTERVAL = 30_000
 const RETRY_INTERVAL = 5_000
@@ -16,14 +17,14 @@ export function useServerHealth() {
         query.state.status === 'success' ? CHECK_INTERVAL : RETRY_INTERVAL,
     }),
   )
-  // A query without data goes back to "pending" on every attempt; it is still offline then.
-  const isOffline = health.isError || (health.isPending && health.errorUpdateCount > 0)
-  return { health, isOffline }
+  const [lastError, setLastError] = useState(health.error)
+  if (health.error && health.error !== lastError) setLastError(health.error)
+  return { health, state: getServerState(health, lastError) }
 }
 
-/** Whether the server cannot be reached. Nothing can be saved then. */
+/** Whether nothing can be saved, because the server cannot be reached or cannot write. */
 export function useIsOffline(): boolean {
-  return useServerHealth().isOffline
+  return useServerHealth().state !== 'ok'
 }
 
 /** Loads everything again as soon as the server is back. Mounted once, in the shell. */
@@ -47,5 +48,9 @@ export function showMutationError(error: unknown) {
     void queryClient.invalidateQueries()
   } else {
     toast.error(m.shell_error_failed())
+    // Perhaps it cannot write. Asking at once explains that sooner than the next regular check.
+    if (code === 'INTERNAL_SERVER_ERROR') {
+      void queryClient.invalidateQueries(trpc.health.queryFilter())
+    }
   }
 }

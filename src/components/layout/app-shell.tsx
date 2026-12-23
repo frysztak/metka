@@ -8,6 +8,7 @@ import {
   SearchIcon,
   SlidersVerticalIcon,
   TagIcon,
+  TriangleAlertIcon,
   WifiOffIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -165,15 +166,17 @@ function NewLabelButton(props: { className: string; 'data-floating-button'?: boo
   )
 }
 
-/** Stays as long as the server is away. The page below keeps working with what was loaded. */
+/** Stays as long as nothing can be saved. The page below keeps working with what was loaded. */
 function OfflineNotice() {
-  const { isOffline, health } = useServerHealth()
+  const { state, health } = useServerHealth()
+  const isUnwritable = state === 'unwritable'
+  const Icon = isUnwritable ? TriangleAlertIcon : WifiOffIcon
   return (
     <output className="block md:sticky md:top-14 md:z-10">
-      {isOffline && (
+      {state !== 'ok' && (
         <div className="flex items-center gap-2.5 border-b bg-muted px-4 py-2 text-[13px]">
-          <WifiOffIcon className="size-4 shrink-0" strokeWidth={1.75} />
-          <span className="flex-1">{m.shell_offline()}</span>
+          <Icon className="size-4 shrink-0" strokeWidth={1.75} />
+          <span className="flex-1">{isUnwritable ? m.shell_unwritable() : m.shell_offline()}</span>
           <Button
             variant="outline"
             size="sm"
