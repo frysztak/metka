@@ -6,6 +6,7 @@ interface SegmentedControlProps<Value extends string> {
   value: Value
   onValueChange: (value: Value) => void
   options: readonly { value: Value; label: string }[]
+  disabled?: boolean
 }
 
 /** Single choice from a few short options, e.g. theme or units. */
@@ -18,7 +19,7 @@ export function SegmentedControl<Value extends string>({
     <RadioGroup
       {...props}
       onValueChange={(value: Value) => onValueChange(value)}
-      className="grid auto-cols-fr grid-flow-col rounded-md bg-muted p-[3px]"
+      className="grid auto-cols-fr grid-flow-col rounded-md bg-muted p-[3px] data-disabled:opacity-50"
     >
       {options.map((option) => (
         <Radio.Root
