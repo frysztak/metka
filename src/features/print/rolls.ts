@@ -18,6 +18,8 @@ export interface LoadedRoll {
   roll: Roll | null
   /** The printer itself reported the size, as opposed to the user choosing it. */
   isDetected: boolean
+  /** `false` if the shape of `roll` is a guess, because the reported size fits several. */
+  isShapeCertain: boolean
 }
 
 const TOLERANCE_MM = 1
@@ -32,21 +34,34 @@ export function getRollKey({ shape, width, height, mediaType }: Roll): string {
   return `${shape}:${shape === 'tape' ? '' : width}x${height}:${mediaType}`
 }
 
-/** A printer only reports width and height; shape and media type come from the user's last choice. */
+const isSameSize = ({ widthMm, heightMm }: LabelSize, roll: Roll | null) =>
+  roll !== null && isClose(roll.width, widthMm) && isClose(roll.height, heightMm)
+
+/**
+ * A printer only reports width and height; shape and media type come from the user's last choice. For
+ * another size than that, equal sides may be a square or a circle: then the last choice is the best
+ * guess, too, since people tend to keep to one kind of roll. Anything else cannot be round.
+ */
 export function rollFromSize({ widthMm, heightMm }: LabelSize, chosen: Roll | null): Roll {
-  if (chosen && isClose(chosen.width, widthMm) && isClose(chosen.height, heightMm)) return chosen
+  if (chosen && isSameSize({ widthMm, heightMm }, chosen)) return chosen
+  const isRound = chosen?.shape === 'round' && isClose(widthMm, heightMm)
   return {
-    shape: 'rect',
+    shape: isRound ? 'round' : 'rect',
     width: widthMm,
-    height: heightMm,
+    height: isRound ? widthMm : heightMm,
     mediaType: chosen?.mediaType ?? 'gap',
   }
 }
 
 export function getLoadedRoll(chosen: Roll | null, status: PrinterStatus): LoadedRoll {
-  return status.loadedLabel
-    ? { roll: rollFromSize(status.loadedLabel, chosen), isDetected: true }
-    : { roll: chosen, isDetected: false }
+  const { loadedLabel } = status
+  if (!loadedLabel) return { roll: chosen, isDetected: false, isShapeCertain: true }
+  return {
+    roll: rollFromSize(loadedLabel, chosen),
+    isDetected: true,
+    isShapeCertain:
+      isSameSize(loadedLabel, chosen) || !isClose(loadedLabel.widthMm, loadedLabel.heightMm),
+  }
 }
 
 /** Size of the print as it leaves the printer: across the print head and along the feed. */
@@ -59,7 +74,10 @@ export function getPrintSize(
   return isTurned ? { acrossMm: height, alongMm: width } : { acrossMm: width, alongMm: height }
 }
 
-export function matchesRoll(label: LabelDefinition, { roll, isDetected }: LoadedRoll): boolean {
+export function matchesRoll(
+  label: LabelDefinition,
+  { roll, isDetected }: Pick<LoadedRoll, 'roll' | 'isDetected'>,
+): boolean {
   if (!roll || fitsRoll(label, roll)) return true
   // Nothing to align with on a continuous roll: any length will do if the width is right.
   if (roll.mediaType === 'continuous' && label.shape !== 'round') {
@@ -74,8 +92,11 @@ export function matchesRoll(label: LabelDefinition, { roll, isDetected }: Loaded
 export function fitToRoll(document: LabelDocument, roll: Roll): LabelDocument {
   const { label } = document
   if (roll.shape !== 'tape') return setLabel(document, toRoll(roll), { scaleContent: true })
-  const width = Math.round(((label.width * roll.height) / label.height) * 10) / 10
-  return setLabel(document, { ...toRoll(roll), width }, { scaleContent: true })
+  // As long as the design needs once it is as wide as the tape, whichever way it is laid out.
+  const { width, height } = getCanvasSize(label)
+  const ratio = label.orientation === 'portrait' ? height / width : width / height
+  const length = Math.round(ratio * roll.height * 10) / 10
+  return setLabel(document, { ...toRoll(roll), width: length }, { scaleContent: true })
 }
 
 /** Built-in sizes the printer can take, the common ones first. All of them without a driver. */

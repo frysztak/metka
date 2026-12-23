@@ -466,7 +466,7 @@
   "print_error_aborted": "Przerwano łączenie. Spróbuj ponownie.",
   "print_error_busy": "Trwa drukowanie innej etykiety. Poczekaj, aż się skończy.",
   "print_error_printer_cancelled": "Drukarka przerwała drukowanie. Sprawdź rolkę i pokrywę, a potem spróbuj ponownie.",
-  "print_error_invalid_job": "Nie udało się przygotować tej etykiety do druku.",
+  "print_error_invalid_job": "Nie udało się przygotować tej etykiety do druku. Sprawdź jej obrazy i kody, a potem spróbuj ponownie.",
   "print_error_server": "Nie można połączyć się z serwerem aplikacji Metka.",
   "printers_add": "Dodaj drukarkę",
   "printers_add_title": "Dodaj drukarkę",

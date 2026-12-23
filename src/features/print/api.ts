@@ -19,7 +19,18 @@ export interface ActivePrinterInfo {
   roll: {
     widthMm: number
     heightMm: number
+    /**
+     * Printers report a size, but no shape. A reported size that matches the roll the user chose has the
+     * shape of that. Otherwise it is `rect`, or `round` if the sides are equal and the chosen roll was
+     * round, too. See `isShapeCertain`.
+     */
     shape: Roll['shape']
+    /**
+     * `false` if the roll may as well have another shape: the printer reported equal sides that differ
+     * from the chosen roll, so it is a square or a circle. Fine as a starting point for a new label; do
+     * not rule anything out because of the shape then.
+     */
+    isShapeCertain?: boolean
     mediaType: Roll['mediaType']
   } | null
   /** Widest media the printer accepts, in mm. */
@@ -42,6 +53,7 @@ export function useActivePrinter(): ActivePrinterInfo | null {
       widthMm: loaded.roll.width,
       heightMm: loaded.roll.height,
       shape: loaded.roll.shape,
+      isShapeCertain: loaded.isShapeCertain,
       mediaType: loaded.roll.mediaType,
     },
     maxWidthMm: driver?.capabilities.mediaWidthMm.max ?? null,

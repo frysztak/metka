@@ -1,10 +1,13 @@
 /** Printing through the browser's print dialog, for printers the operating system has a driver for. */
 import { hasSerial, type LabelDocument } from '@/lib/label'
-import { prepareLabel, renderForPrint } from '@/lib/label/render'
+import { getExportResolution, prepareLabel, renderForPrint } from '@/lib/label/render'
 import { getPrintSize } from './rolls'
 
-/** A multiple of most label printers' resolution would be ideal, but the driver scales anyway. */
-export const SYSTEM_DPI = 600
+/**
+ * A multiple of most label printers' resolution would be ideal, but the driver scales anyway. Large labels
+ * get less, so that they do not use up the memory.
+ */
+const SYSTEM_DPI = 600
 
 export interface PrintPage {
   /** URL of the picture. */
@@ -32,9 +35,13 @@ img{display:block;image-rendering:pixelated}
 </style></head><body>${images}</body></html>`
 }
 
-async function toObjectUrl(document: LabelDocument, copyIndex: number): Promise<string> {
+async function toObjectUrl(
+  document: LabelDocument,
+  dpi: number,
+  copyIndex: number,
+): Promise<string> {
   // Rotation 0: the page is what a label printer takes in, so tapes run lengthwise.
-  const { width, height, data } = await renderForPrint(document, { dpi: SYSTEM_DPI, copyIndex })
+  const { width, height, data } = await renderForPrint(document, { dpi, copyIndex })
   const canvas = new OffscreenCanvas(width, height)
   canvas.getContext('2d')?.putImageData(new ImageData(data, width, height), 0, 0)
   return URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' }))
@@ -70,19 +77,26 @@ export async function printWithSystem(
   const revoke = () => {
     for (const { src } of new Set(pages)) URL.revokeObjectURL(src)
   }
-  for (let copy = 0; copy < copies; copy++) {
-    if (signal?.aborted) {
-      revoke()
-      signal.throwIfAborted()
+  try {
+    for (let copy = 0; copy < copies; copy++) {
+      signal?.throwIfAborted()
+      const first = pages[0]
+      if (first && !isSerial) {
+        pages.push(first)
+        continue
+      }
+      const ready = await prepareLabel(source, { copyIndex: copy })
+      const { acrossMm, alongMm } = getPrintSize(ready.label)
+      const dpi = getExportResolution(ready, SYSTEM_DPI)
+      pages.push({
+        src: await toObjectUrl(source, dpi, copy),
+        widthMm: acrossMm,
+        heightMm: alongMm,
+      })
     }
-    const first = pages[0]
-    if (first && !isSerial) {
-      pages.push(first)
-      continue
-    }
-    const { label } = await prepareLabel(source, { copyIndex: copy })
-    const { acrossMm, alongMm } = getPrintSize(label)
-    pages.push({ src: await toObjectUrl(source, copy), widthMm: acrossMm, heightMm: alongMm })
+  } catch (error) {
+    revoke()
+    throw error
   }
   const frame = await loadFrame(buildPrintDocument(pages))
   const cleanUp = () => {

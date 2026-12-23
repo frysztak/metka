@@ -35,6 +35,10 @@ export function createLabelSpec(options: {
   const getDocument = () => {
     if (!fitTo) return Promise.resolve(label.document)
     fitted ??= prepareLabel(label.document).then((ready) => fitToRoll(ready, fitTo))
+    // Printing again has to try again.
+    fitted.catch(() => {
+      fitted = undefined
+    })
     return fitted
   }
   return {

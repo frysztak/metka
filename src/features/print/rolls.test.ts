@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { createDocument, createElement, createLabelDefinition } from '@/lib/label'
-import { phomemoD30, phomemoM220 } from '@/lib/printing'
+import {
+  phomemoD30,
+  phomemoM220,
+  PrinterConnection,
+  virtualPrinter,
+  VirtualTransport,
+} from '@/lib/printing'
 import {
   fitToRoll,
   getLoadedRoll,
@@ -18,20 +24,58 @@ const roll = (width: number, height: number, changes: Partial<Roll> = {}): Roll 
   mediaType: 'gap',
   ...changes,
 })
-const chosen = (value: Roll | null) => ({ roll: value, isDetected: false })
+const chosen = (value: Roll | null) => ({
+  roll: value,
+  isDetected: false,
+  isShapeCertain: true,
+})
 const label = (width: number, height: number) =>
   createLabelDefinition({ shape: 'rect', width, height })
 const tape = createLabelDefinition({ shape: 'tape', width: 40, height: 12 })
 
+const detect = (chosenRoll: Roll | null, widthMm: number, heightMm: number) => {
+  const loaded = getLoadedRoll(chosenRoll, { loadedLabel: { widthMm, heightMm } })
+  return [loaded.roll?.shape, loaded.isShapeCertain]
+}
+
 describe('loaded roll', () => {
   test('is only detected if the printer reports it', () => {
-    expect(getLoadedRoll(roll(50, 30), {})).toEqual({ roll: roll(50, 30), isDetected: false })
+    expect(getLoadedRoll(roll(50, 30), {})).toEqual(chosen(roll(50, 30)))
     expect(getLoadedRoll(null, { loadedLabel: { widthMm: 40, heightMm: 30 } })).toEqual({
       roll: roll(40, 30),
       isDetected: true,
+      isShapeCertain: true,
     })
     const round = roll(40, 40, { shape: 'round' })
     expect(getLoadedRoll(round, { loadedLabel: { widthMm: 40, heightMm: 40 } }).roll).toBe(round)
+  })
+
+  test('a detected size does not claim to know the shape', () => {
+    const round = roll(40, 40, { shape: 'round' })
+    expect(detect(null, 40, 40)).toEqual(['rect', false])
+    expect(detect(roll(50, 30), 40, 40)).toEqual(['rect', false])
+    expect(detect(round, 50, 50)).toEqual(['round', false])
+    expect(detect(round, 40.4, 40)).toEqual(['round', true])
+    expect(detect(round, 50, 30)).toEqual(['rect', true])
+    expect(detect(roll(40, 40), 40, 40)).toEqual(['rect', true])
+    // The simulated roll of the virtual printer goes the same way.
+    const transport = new VirtualTransport({ loadedLabel: { widthMm: 50, heightMm: 50 } })
+    const connection = new PrinterConnection(transport, virtualPrinter)
+    return connection
+      .connect()
+      .then(() => Bun.sleep(300))
+      .then(() => {
+        const { status } = connection
+        expect(getLoadedRoll(round, status)).toMatchObject({
+          roll: { shape: 'round', width: 50, height: 50 },
+          isShapeCertain: false,
+        })
+        transport.simulate({ loadedLabel: { widthMm: 40, heightMm: 40 } })
+        expect(getLoadedRoll(round, connection.status)).toMatchObject({
+          roll: round,
+          isShapeCertain: true,
+        })
+      })
   })
 
   test('matches', () => {
@@ -62,6 +106,31 @@ test('size across the print head', () => {
   expect(getPrintSize(tape)).toEqual({ acrossMm: 12, alongMm: 40 })
   expect(getPrintSize(tape, 90)).toEqual({ acrossMm: 12, alongMm: 40 })
   expect(getPrintSize(label(40, 12), 90)).toEqual({ acrossMm: 12, alongMm: 40 })
+})
+
+test.each([12, 24, 40])('a tape label of %p mm runs along the tape either way', (width) => {
+  const base = createLabelDefinition({ shape: 'tape', width, height: 24 })
+  for (const orientation of ['landscape', 'portrait'] as const) {
+    const size = { acrossMm: 24, alongMm: width }
+    expect(getPrintSize({ ...base, orientation })).toEqual(size)
+    expect(getPrintSize({ ...base, orientation }, 90)).toEqual(size)
+  }
+})
+
+test('fitting to a tape keeps the proportions of the design, whichever way it is laid out', () => {
+  const tapeRoll = roll(40, 15, { shape: 'tape', mediaType: 'continuous' })
+  const fit = (width: number, height: number, orientation: 'landscape' | 'portrait') => {
+    const document = createDocument({ shape: 'rect', width, height, orientation }, [])
+    return getPrintSize(fitToRoll(document, tapeRoll).label)
+  }
+  for (const [width, height] of [
+    [50, 30],
+    [30, 50],
+  ] as const) {
+    expect(fit(width, height, 'landscape')).toEqual({ acrossMm: 15, alongMm: 25 })
+    expect(fit(width, height, 'portrait')).toEqual({ acrossMm: 15, alongMm: 25 })
+  }
+  expect(fit(30, 30, 'landscape')).toEqual({ acrossMm: 15, alongMm: 15 })
 })
 
 test('fitting a label to a roll scales its content', () => {

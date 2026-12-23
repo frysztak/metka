@@ -206,6 +206,29 @@ describe('print tasks', () => {
     expect(printed).toEqual([])
   })
 
+  test('a later copy that cannot be drawn is reported; trying again continues there', async () => {
+    const { tasks, copies } = setUp()
+    let isBroken = true
+    const flaky = (index: number) =>
+      index === 1 && isBroken
+        ? Promise.reject(new Error('A picture of the label is not loaded'))
+        : render(index)
+    await tasks.start(createSpec({ render: flaky }))
+    expect(tasks.getSnapshot()).toMatchObject({
+      completedCopies: 1,
+      result: { outcome: 'failed', error: { code: 'invalid-job' } },
+    })
+    await tasks.retry()
+    expect(tasks.getSnapshot()).toMatchObject({
+      completedCopies: 1,
+      result: { outcome: 'failed', error: { code: 'invalid-job' } },
+    })
+    isBroken = false
+    await tasks.retry()
+    expect(tasks.getSnapshot()?.result?.outcome).toBe('completed')
+    expect(copies()).toEqual([0, 1, 2])
+  })
+
   test('a different roll is reported before anything is printed', async () => {
     const { transport, tasks } = setUp({ loadedLabel: { widthMm: 40, heightMm: 30 } })
     const size = { widthMm: 50, heightMm: 30 }

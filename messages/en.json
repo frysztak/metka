@@ -446,7 +446,7 @@
   "print_error_aborted": "Connecting was interrupted. Try again.",
   "print_error_busy": "Another label is still printing. Wait until it is done.",
   "print_error_printer_cancelled": "The printer stopped the print. Check the roll and the cover, then try again.",
-  "print_error_invalid_job": "This label could not be prepared for printing.",
+  "print_error_invalid_job": "This label could not be prepared for printing. Check its pictures and codes, then try again.",
   "print_error_server": "The Metka server cannot be reached.",
   "printers_add": "Add printer",
   "printers_add_title": "Add a printer",
