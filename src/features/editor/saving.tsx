@@ -228,9 +228,8 @@ export function ConflictDialog(props: { state: SaveState; autosave: Autosave<Lab
   const { state, autosave } = props
   const { store } = useEditorContext()
   const document = useDocument()
-  const isOpen = state.status === 'conflict'
-
   const [isTaking, setTaking] = useState(false)
+  const isOpen = state.status === 'conflict'
 
   const takeTheirs = async () => {
     if (state.status !== 'conflict') return

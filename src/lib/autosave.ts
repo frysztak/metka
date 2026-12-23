@@ -111,7 +111,7 @@ export class Autosave<Doc> {
           this.#revision = result.revision
           this.#unconfirmed.clear()
         } else if (generation !== this.#generation) {
-          return
+          continue
         } else if (this.#isOwn(result.current.document, attempt.document)) {
           // An earlier attempt was saved after all, only its answer got lost.
           this.#revision = result.current.revision
@@ -122,7 +122,7 @@ export class Autosave<Doc> {
           this.#setState({ status: 'conflict', current: result.current })
         }
       } catch (error) {
-        if (generation !== this.#generation) return
+        if (generation !== this.#generation) continue
         this.#unconfirmed.add(attempt.document)
         // Newer changes made in the meantime replace the failed ones.
         this.#pending ??= attempt
