@@ -20,7 +20,7 @@ Stack: TanStack Start (SPA mode), React 19 + React Compiler, tRPC 11 + TanStack 
 
 - `src/routes/` file routes. `_app.tsx` is a pathless layout with header and navigation; put full-screen routes (the editor) next to it, not inside it. `api/trpc.$.ts` serves tRPC.
 - `src/components/ui/` shadcn components (not linted or formatted). `src/components/layout/` shell. `src/components/` shared.
-- `src/lib/` client code: `trpc.ts`, `theme.ts`, `pwa.ts`, `printing/` (framework-free printer drivers).
+- `src/lib/` client code: `trpc.ts`, `theme.ts`, `pwa.ts`, `printing/` (framework-free printer drivers), `label/` (document model and rendering, see below). `label/index.ts` and `settings.ts` are shared with the server.
 - `src/server/` server code: `db/`, `trpc/`. Client code may only `import type` from here.
 - `server/main.ts` production entry: static assets, API, SPA fallback, TLS, health check.
 - `scripts/build.ts` the whole production build. `messages/{en,pl}.json` translations. `drizzle/` SQL migrations.
@@ -30,6 +30,17 @@ Stack: TanStack Start (SPA mode), React 19 + React Compiler, tRPC 11 + TanStack 
 ## Conventions
 
 TypeScript strict, no `any`, no `!`, no enums (use `as const` unions), named exports, `@/` = `src/`. Store timestamps as integer epoch milliseconds: tRPC has no transformer, so only JSON values cross the wire.
+
+## Labels
+
+- **Model** (`@/lib/label`): `LabelDocument = { schemaVersion, label, elements }`, plain JSON, millimetres everywhere except `fontSize` (points). Array order is stacking order, last on top. Change documents only through the helpers in `document.ts` (immutable). Untrusted data goes through `migrateDocument` or `parseMetkaFile`. Changing the format: see the top of `schema.ts`.
+- `label.width/height` describe the media and do not change with `orientation`. Elements live on `getCanvasSize(label)`.
+- **Rendering** (`@/lib/label/render`, browser only): `const ready = await prepareLabel(doc)` loads fonts and pictures and updates what follows the text (`hug` boxes, tape length); then `renderLabel(ready, ctx, { pixelsPerMm })` is synchronous. `reflowDocument` after each text edit. Printing: `renderForPrint(doc, { dpi, driverRotation, copyIndex })`, per copy if `hasSerial(doc)`. Files: `labelToPng/Pdf/Svg`, `createLabelFile`. Problems to show: `getLabelIssues`.
+- Never scale the canvas context for `renderLabel`; pass a larger `pixelsPerMm`. Codes and lines snap to whole pixels.
+- Static pictures: `<LabelCanvas document pixelsPerMm />`. Names and messages: `@/lib/label/names`. Templates: `@/lib/label/templates`. Icons: `@/lib/label/icons`.
+- A label font needs an id in `schema.ts` (never remove one), an entry in `render/fonts.ts` and its faces in `src/styles/label-fonts.css`.
+- **API**: routers `labels`, `folders`, `printers`, `sizes`, `settings`, `backup`. `labels.list` has no documents; load them with `labelThumbnailOptions(row)`. Open a label with `labelQueryOptions(id)`, save with `useLabelAutosave` (`@/lib/labels`); it handles `revision` conflicts. Preferences: `useSettings`.
+- New ids: `createId()`, not `crypto.randomUUID()` (missing over plain HTTP).
 
 ## How to
 
