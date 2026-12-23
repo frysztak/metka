@@ -100,7 +100,9 @@ await Bun.write(
   ].join('\n'),
 )
 
-await $`bun build --compile --minify --sourcemap --no-compile-autoload-bunfig --define process.env.NODE_ENV='"production"' ${join(root, 'server/main.ts')} --outfile ${outfile}`.cwd(
+// Bytecode: the server is parsed at build time. The container health check starts this executable
+// every 30 seconds, so start-up time is paid again and again. Needs `--format=esm` for top-level await.
+await $`bun build --compile --minify --sourcemap --bytecode --format=esm --no-compile-autoload-bunfig --define process.env.NODE_ENV='"production"' ${join(root, 'server/main.ts')} --outfile ${outfile}`.cwd(
   root,
 )
 console.log(`[bin] ${outfile} ${(Bun.file(outfile).size / 1024 / 1024).toFixed(1)} MiB`)
