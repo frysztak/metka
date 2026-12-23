@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "compilerVersion": "3.5.1",
+  "inputsDigest": "5f93e2e88826e5cb2eba5921c5523aa6dbb77b4d49d55fc79294aceee5b92c3a",
+  "readFiles": [
+    "/home/sebastian/repos/metka/messages/en.json",
+    "/home/sebastian/repos/metka/messages/pl.json",
+    "/home/sebastian/repos/metka/node_modules/@inlang/plugin-message-format/dist/index.js",
+    "/home/sebastian/repos/metka/project.inlang/descriptions.json",
+    "/home/sebastian/repos/metka/project.inlang/settings.json"
+  ],
+  "outputHashes": {
+    "runtime.js": "a7eacce9438d7353eb2b6230cceebdf7e7f917ee8851dcf452359bf17d111f33",
+    "server.js": "aa64d9ad985a7cc85be901adacbc29639676484c5715d3ce5bdf078fef4bdd63",
+    "registry.js": "b7a40cf81169869b8024bb780276ae63eb1c730914e5f9c41abd45fdce2322d9",
+    "messages.js": "919660f3bda03e85e07d0c5930574a87e7432da3e48d1fd6caefbddacf85981a",
+    "messages/_index.js": "840c72cefb427036bf987c067267fadf70b5567c4293a4d864ebd763b89b7a67",
+    "messages/en.js": "ec3eb4943a40b47a8ede454ef8a0f5d65fe11758983f206e48e7f58f294a5a74",
+    "messages/pl.js": "e6e610894ae20cc1507105a7ec1216bd68b7d88ecf2f9bf29d10231384fadd1a",
+    ".gitignore": "b6da28503213917d4bc1dfc3c214728c33aa62f94054cbb22b9d7b4d52c31eac",
+    ".prettierignore": "ea4f9bccc26207b923a1af88a6b795ef84da025cb957194780a34aeb7ca30c34",
+    "README.md": "6dc6ada5719f586eb61cf1935d9236d474b4835bb78e3c73968662dacec0f9f9",
+    "runtime.d.ts": "9db482744ef0e6c997f96468c9e72e4ad3561e3aef7d305b34d35922ccea0795",
+    "server.d.ts": "590fe851dc1c30e0361eb067e10af3e924a3e96bb997f677a2c705cab8c8ee26",
+    "registry.d.ts": "4776eee321ff4765cd87c4e5e88d217b9a48f72002dc19b93c483501f5eabeb1",
+    "messages.d.ts": "57b5ffa48a273dcb67119685b8ed3b3ba9f766ee62e4fcb51218ac9d2fdc19e0",
+    "messages/_index.d.ts": "34b66bc9a04cc5d98cceed65f45c179e192848c68fb7e335df862a99ca44cd52",
+    "messages/en.d.ts": "2078cb3b1bec70c91ee129b3808c845e3ee799a83a2c273fea9ef9d45ebeb399",
+    "messages/pl.d.ts": "7829d25d388994f783a14d99f17cc50bd05c122d80f4a06bdccb4c97866f503f"
+  },
+  "missingTranslations": { "count": 0, "locales": [] }
+}

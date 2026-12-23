@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "compilerVersion": "3.5.1",
+  "inputsDigest": "5d8c8ac8205a226baa52ae3b5f30a791e02c5b2b92c94065becad8f9a359992b",
+  "readFiles": [
+    "/home/sebastian/repos/metka/messages/en.json",
+    "/home/sebastian/repos/metka/messages/pl.json",
+    "/home/sebastian/repos/metka/node_modules/@inlang/plugin-message-format/dist/index.js",
+    "/home/sebastian/repos/metka/project.inlang/descriptions.json",
+    "/home/sebastian/repos/metka/project.inlang/settings.json"
+  ],
+  "outputHashes": {
+    "runtime.js": "a3f913506f886293ebcf751d6d810875530b076dc2aee4c7a752b996a0367896",
+    "server.js": "aa64d9ad985a7cc85be901adacbc29639676484c5715d3ce5bdf078fef4bdd63",
+    "registry.js": "b7a40cf81169869b8024bb780276ae63eb1c730914e5f9c41abd45fdce2322d9",
+    "messages.js": "919660f3bda03e85e07d0c5930574a87e7432da3e48d1fd6caefbddacf85981a",
+    "messages/_index.js": "840c72cefb427036bf987c067267fadf70b5567c4293a4d864ebd763b89b7a67",
+    "messages/en.js": "ec3eb4943a40b47a8ede454ef8a0f5d65fe11758983f206e48e7f58f294a5a74",
+    "messages/pl.js": "e6e610894ae20cc1507105a7ec1216bd68b7d88ecf2f9bf29d10231384fadd1a",
+    ".gitignore": "b6da28503213917d4bc1dfc3c214728c33aa62f94054cbb22b9d7b4d52c31eac",
+    ".prettierignore": "ea4f9bccc26207b923a1af88a6b795ef84da025cb957194780a34aeb7ca30c34",
+    "README.md": "6dc6ada5719f586eb61cf1935d9236d474b4835bb78e3c73968662dacec0f9f9"
+  }
+}
