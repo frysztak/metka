@@ -1,0 +1,110 @@
+import type { DeviceIdentity, DriverMatch, DriverRegistry } from './drivers/registry'
+import { PrintError } from './errors'
+import type { PrinterDriver } from './types'
+import {
+  assertSupported,
+  chooserError,
+  isWebBluetoothSupported,
+  isWebUsbSupported,
+} from './transport/support'
+import type { Transport } from './transport/transport'
+import { WebBluetoothTransport } from './transport/web-bluetooth'
+import { usbDeviceId, WebUsbTransport } from './transport/web-usb'
+
+/** A device the user has given this site access to. */
+export interface DiscoveredPrinter {
+  kind: 'bluetooth' | 'usb'
+  /** Matches `Transport.deviceId`; persist it to recognize the printer in `listPermittedPrinters`. */
+  id: string
+  name: string
+  /** Best first. Use `matches[0]` right away only if `certain`; otherwise ask for the model. */
+  matches: DriverMatch[]
+  certain: boolean
+  /** Any driver can be passed, not only a matching one. */
+  createTransport(driver: PrinterDriver): Transport
+}
+
+function describe(
+  registry: DriverRegistry,
+  identity: DeviceIdentity,
+  id: string,
+  createTransport: DiscoveredPrinter['createTransport'],
+): DiscoveredPrinter {
+  const matches = registry.match(identity)
+  const certain = matches[0]?.confidence === 'model' && matches[1]?.confidence !== 'model'
+  return { kind: identity.kind, id, name: identity.name ?? '', matches, certain, createTransport }
+}
+
+function fromBluetooth(registry: DriverRegistry, device: BluetoothDevice): DiscoveredPrinter {
+  return describe(registry, { kind: 'bluetooth', name: device.name }, device.id, (driver) => {
+    if (!driver.ble)
+      throw new PrintError('no-compatible-interface', `${driver.name} has no Bluetooth support`)
+    return new WebBluetoothTransport(device, driver.ble)
+  })
+}
+
+function fromUsb(registry: DriverRegistry, device: USBDevice): DiscoveredPrinter {
+  const classCodes = device.configurations.flatMap((configuration) =>
+    configuration.interfaces.flatMap((item) =>
+      item.alternates.map((alternate) => alternate.interfaceClass),
+    ),
+  )
+  const { vendorId, productId } = device
+  const name = device.productName ?? undefined
+  return describe(
+    registry,
+    { kind: 'usb', name, vendorId, productId, classCodes },
+    usbDeviceId(device),
+    (driver) => {
+      if (!driver.usb)
+        throw new PrintError('no-compatible-interface', `${driver.name} has no USB support`)
+      return new WebUsbTransport(device, driver.usb)
+    },
+  )
+}
+
+/** Opens the browser's Bluetooth chooser. Must be called from a click handler. */
+export async function requestBluetoothPrinter(
+  registry: DriverRegistry,
+  options: { acceptAll?: boolean } = {},
+): Promise<DiscoveredPrinter> {
+  assertSupported('bluetooth')
+  try {
+    return fromBluetooth(
+      registry,
+      await navigator.bluetooth.requestDevice(registry.bluetoothRequestOptions(options)),
+    )
+  } catch (error) {
+    throw chooserError(error)
+  }
+}
+
+/** Opens the browser's USB chooser. Must be called from a click handler. */
+export async function requestUsbPrinter(registry: DriverRegistry): Promise<DiscoveredPrinter> {
+  assertSupported('usb')
+  try {
+    return fromUsb(registry, await navigator.usb.requestDevice(registry.usbRequestOptions()))
+  } catch (error) {
+    throw chooserError(error)
+  }
+}
+
+/**
+ * Devices permitted earlier, usable without a chooser. USB ones are plugged in; Bluetooth ones may
+ * be out of range. Chrome only has `bluetooth.getDevices()` behind a flag, so expect Bluetooth
+ * printers to be missing after a page reload and offer the chooser again.
+ */
+export async function listPermittedPrinters(
+  registry: DriverRegistry,
+): Promise<DiscoveredPrinter[]> {
+  const found: DiscoveredPrinter[] = []
+  if (isWebBluetoothSupported() && typeof navigator.bluetooth.getDevices === 'function') {
+    const devices = await navigator.bluetooth.getDevices().catch(() => [])
+    found.push(...devices.map((device) => fromBluetooth(registry, device)))
+  }
+  if (isWebUsbSupported()) {
+    const devices = await navigator.usb.getDevices().catch(() => [])
+    found.push(...devices.map((device) => fromUsb(registry, device)))
+  }
+  return found
+}

@@ -1,0 +1,134 @@
+import { PrintError, toPrintError } from './errors'
+import { PrintJob, type PrintRequest } from './job'
+import type { Transport, TransportState } from './transport/transport'
+import type { PrinterDriver, PrinterEvent, PrinterStatus, Unsubscribe } from './types'
+import { delay, Listeners } from './util'
+
+/** Pause between status queries (phomymo ble.js queryAll waits 100 ms). */
+const QUERY_DELAY_MS = 60
+
+export interface ConnectionSnapshot {
+  state: TransportState
+  /** The link was lost rather than closed. Reset by the next `connect()`. */
+  lost: boolean
+  /** Last known values; empty for printers that report nothing. */
+  status: PrinterStatus
+  /** The running or most recent job. */
+  job: PrintJob | null
+}
+
+/**
+ * A printer the app is using: one transport, one driver and what the printer said about itself.
+ * `subscribe` and `getSnapshot` fit React's `useSyncExternalStore`.
+ */
+export class PrinterConnection {
+  readonly transport: Transport
+  readonly driver: PrinterDriver
+  #snapshot: ConnectionSnapshot
+  readonly #changes = new Listeners<void>()
+  #refresh: Promise<void> | null = null
+  readonly #events = new Listeners<PrinterEvent>()
+
+  constructor(transport: Transport, driver: PrinterDriver) {
+    this.transport = transport
+    this.driver = driver
+    this.#snapshot = { state: transport.state, lost: false, status: {}, job: null }
+    let parser = driver.createStatusParser()
+    transport.onStateChange(({ state, unexpected }) => {
+      if (state === 'connecting') parser = driver.createStatusParser()
+      this.#update(
+        state === 'connecting' ? { state, lost: false, status: {} } : { state, lost: unexpected },
+      )
+    })
+    transport.onData((data) => {
+      for (const event of parser?.push(data) ?? []) {
+        if (event.type === 'status')
+          this.#update({ status: { ...this.#snapshot.status, ...event.status } })
+        this.#events.emit(event)
+      }
+    })
+  }
+
+  readonly subscribe = (listener: () => void): Unsubscribe => this.#changes.add(listener)
+
+  readonly getSnapshot = (): ConnectionSnapshot => this.#snapshot
+
+  get status(): PrinterStatus {
+    return this.#snapshot.status
+  }
+
+  /** Connects, or reconnects after the link was lost, and asks for the printer's status. */
+  async connect(options: { signal?: AbortSignal } = {}): Promise<void> {
+    await this.transport.connect(options)
+    // Not awaited: a printer that does not answer is still usable.
+    void this.refreshStatus().catch(() => undefined)
+  }
+
+  disconnect(): Promise<void> {
+    return this.transport.disconnect()
+  }
+
+  /**
+   * Asks the printer for its status; answers arrive as snapshot changes. Does nothing while a job
+   * runs, because the printer would take the query for image data.
+   */
+  async refreshStatus(): Promise<void> {
+    if (this.isPrinting) return
+    if (!this.#refresh) {
+      this.#refresh = this.sendStatusQueries().finally(() => {
+        this.#refresh = null
+      })
+    }
+    await this.#refresh
+  }
+
+  /** @internal Settles when no query of `refreshStatus` is on its way any more. */
+  get queriesDone(): Promise<void> {
+    return this.#refresh?.catch(() => undefined) ?? Promise.resolve()
+  }
+
+  get isPrinting(): boolean {
+    return this.#snapshot.job?.isActive ?? false
+  }
+
+  /** Starts printing. Throws a PrintError right away if the request makes no sense or a job is running. */
+  print(request: PrintRequest): PrintJob {
+    if (this.isPrinting) throw new PrintError('busy', 'Another job is still printing')
+    if (!Number.isInteger(request.copies ?? 1) || (request.copies ?? 1) < 1) {
+      throw new PrintError('invalid-job', `Invalid number of copies: ${request.copies}`)
+    }
+    const job = new PrintJob(this, request)
+    this.#update({ job })
+    void job.run().finally(() => this.#update({}))
+    return job
+  }
+
+  /** @internal For PrintJob, which knows when it is safe. */
+  async sendStatusQueries(signal?: AbortSignal): Promise<void> {
+    if (!this.transport.canReceive) return
+    for (const query of this.driver.statusQueries) {
+      try {
+        await this.transport.write(query, { signal })
+      } catch (error) {
+        throw toPrintError(error, 'write-failed')
+      }
+      await delay(QUERY_DELAY_MS, signal)
+    }
+  }
+
+  /** @internal */
+  forgetBlockingStatus(): void {
+    const { paperOut: _paperOut, coverOpen: _coverOpen, ...status } = this.#snapshot.status
+    this.#update({ status })
+  }
+
+  /** @internal */
+  onEvent(listener: (event: PrinterEvent) => void): Unsubscribe {
+    return this.#events.add(listener)
+  }
+
+  #update(change: Partial<ConnectionSnapshot>): void {
+    this.#snapshot = { ...this.#snapshot, ...change }
+    this.#changes.emit()
+  }
+}
