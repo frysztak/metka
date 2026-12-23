@@ -67,7 +67,7 @@ export function LabelCard({ label }: { label: LabelSummary }) {
         className="flex flex-col gap-2 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:gap-2.5"
       >
         <LabelThumbnail label={label} />
-        <span className="flex flex-col gap-0.5 max-md:pr-8">
+        <span className="flex flex-col gap-0.5 max-md:pr-9">
           <span className="truncate text-sm font-medium">{label.name}</span>
           <span className="truncate text-xs text-muted-foreground">
             {getSizeName(label, settings.units)}
@@ -123,7 +123,7 @@ function LabelMenu({ label }: { label: LabelSummary }) {
               size="icon-sm"
               aria-label={m.home_actions({ name: label.name })}
               // On the picture where the pointer can reveal it, next to the name on phones.
-              className="absolute rounded-md shadow-none max-md:-right-1 max-md:bottom-0 max-md:size-9 max-md:border-transparent max-md:bg-transparent md:top-2 md:right-2 md:opacity-0 md:group-focus-within/card:opacity-100 md:group-hover/card:opacity-100 md:aria-expanded:opacity-100 md:pointer-coarse:opacity-100 dark:bg-background dark:hover:bg-muted max-md:dark:border-transparent max-md:dark:bg-transparent"
+              className="absolute rounded-md shadow-none max-md:-right-2 max-md:-bottom-1 max-md:size-11 md:pointer-coarse:size-11 max-md:border-transparent max-md:bg-transparent md:top-2 md:right-2 md:opacity-0 md:group-focus-within/card:opacity-100 md:group-hover/card:opacity-100 md:aria-expanded:opacity-100 md:pointer-coarse:opacity-100 dark:bg-background dark:hover:bg-muted max-md:dark:border-transparent max-md:dark:bg-transparent"
             />
           }
         >
@@ -199,7 +199,7 @@ interface ActionProps {
 
 function Action({ icon: Icon, label, ...item }: ActionProps) {
   return (
-    <DropdownMenuItem className="h-8.5 gap-2.5 px-2.5 text-[13px]" {...item}>
+    <DropdownMenuItem className="h-8.5 gap-2.5 px-2.5 text-[13px] pointer-coarse:h-11" {...item}>
       <Icon strokeWidth={1.75} />
       {label}
     </DropdownMenuItem>
@@ -228,7 +228,7 @@ function LabelExport(props: { label: LabelSummary; open: boolean; onClose: () =>
             <Spinner aria-hidden="true" />
             {m.home_export_loading()}
           </DialogTitle>
-          <DialogFooter>
+          <DialogFooter className="pointer-coarse:*:min-h-11">
             <DialogClose render={<Button variant="outline" />}>{m.shell_cancel()}</DialogClose>
           </DialogFooter>
         </DialogContent>

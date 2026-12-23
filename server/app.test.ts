@@ -186,6 +186,19 @@ describe('API errors', () => {
   })
 })
 
+test('health tells when writing fails, and when it works again', async () => {
+  const log = spyOn(console, 'error').mockImplementation(() => {})
+  const health = async () => (await get('/api/trpc/health')).status
+  sqlite.run('PRAGMA query_only = ON')
+  expect(await health()).toBe(200)
+  expect((await createFolder('Read-only')).status).toBe(500)
+  expect(await health()).toBe(503)
+  expect(await (await get('/api/trpc/health')).text()).toContain('database cannot be written')
+  sqlite.run('PRAGMA query_only = OFF')
+  expect(await health()).toBe(200)
+  log.mockRestore()
+})
+
 describe('files', () => {
   test('client-side routes get the shell, which no other page may frame', async () => {
     const response = await get('/labels/abc')

@@ -1,4 +1,4 @@
-import type { LoadedRoll } from '@/features/label-size/printer-roll'
+import { getPossibleShapes, type LoadedRoll } from '@/features/label-size/printer-roll'
 import {
   getCategoryName,
   getTemplatesForRoll,
@@ -17,7 +17,9 @@ export interface TemplateFilter {
 }
 
 export function filterTemplates({ category, search = '', roll }: TemplateFilter): LabelTemplate[] {
-  const fitting = roll && new Set(getTemplatesForRoll(roll))
+  const fitting =
+    roll &&
+    new Set(getPossibleShapes(roll).flatMap((shape) => getTemplatesForRoll({ ...roll, shape })))
   return labelTemplates.filter(
     (template) =>
       (category === undefined || template.category === category) &&

@@ -119,7 +119,7 @@ function ImportSteps({ backup, onRunningChange }: ImportStepsProps) {
             )}
           </DialogDescription>
         </div>
-        <DialogFooter>
+        <DialogFooter className="pointer-coarse:*:min-h-11">
           <DialogClose render={<Button />}>{m.home_import_close()}</DialogClose>
         </DialogFooter>
       </>
@@ -159,7 +159,7 @@ function ImportSteps({ backup, onRunningChange }: ImportStepsProps) {
           </p>
         )}
       </div>
-      <DialogFooter>
+      <DialogFooter className="pointer-coarse:*:min-h-11">
         {run.isPending ? (
           <Button variant="outline" onClick={() => abort.current?.abort()}>
             {m.shell_cancel()}

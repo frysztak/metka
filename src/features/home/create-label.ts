@@ -1,5 +1,6 @@
 import { useIsMutating, useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
+import { toast } from 'sonner'
 import { showMutationError, useIsOffline } from '@/components/layout/server-connection'
 import { usePrinterRoll } from '@/features/label-size/printer-roll'
 import { createDocument, type LabelDefinition, type LabelDocument } from '@/lib/label'
@@ -24,7 +25,7 @@ export function useCreateLabel() {
     useIsMutating({ mutationKey: trpc.labels.create.mutationKey(), exact: false }) > 0
   const search = useSearch({ from: '/_app/', shouldThrow: false })
   const folders = useQuery(trpc.folders.list.queryOptions())
-  const { roll } = usePrinterRoll()
+  const { printer, roll } = usePrinterRoll()
   // Not "all" or "none", and not a folder that was deleted elsewhere.
   const folderId = folders.data?.folders.find(({ id }) => id === search?.folder)?.id ?? null
 
@@ -37,8 +38,13 @@ export function useCreateLabel() {
       onError: showMutationError,
     }),
   )
-  const create = (name: string, document: LabelDocument) => {
-    if (!isCreating) mutation.mutate({ name, document, folderId })
+  const create = (name: string, document: LabelDocument, notice?: string) => {
+    if (isCreating) return
+    mutation.mutateAsync({ name, document, folderId }).then(
+      () => notice && toast.info(notice),
+      // `onError` has told the user.
+      () => undefined,
+    )
   }
 
   return {
@@ -48,7 +54,13 @@ export function useCreateLabel() {
       create(m.home_untitled(), createDocument(size)),
     /** "New label": in the size of the loaded roll, or the most common one. */
     createDefault: () =>
-      create(m.home_untitled(), createDocument(roll ?? { shape: 'rect', width: 50, height: 30 })),
+      create(
+        m.home_untitled(),
+        createDocument(roll ?? { shape: 'rect', width: 50, height: 30 }),
+        printer && roll?.isShapeCertain === false
+          ? m.home_shape_unknown({ printer: printer.name })
+          : undefined,
+      ),
     createFromTemplate: (template: LabelTemplate) =>
       create(template.name(), template.getDocument()),
   }

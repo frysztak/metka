@@ -32,6 +32,10 @@ const RECENT_COUNT = 8
 /** Shown in the strip as long as no category is chosen, one from each of the common ones. */
 const FEATURED_TEMPLATES = ['moving-box', 'return-address', 'price-tag', 'file-folder']
 
+// High enough for a finger, without moving the heading next to it.
+const seeAllClass =
+  'flex items-center rounded-sm px-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 md:text-[13px] pointer-coarse:-my-2.5 pointer-coarse:h-11'
+
 const route = getRouteApi('/_app/')
 
 export function HomePage() {
@@ -76,7 +80,6 @@ function StartPage() {
             className="text-base"
           />
         </InputGroup>
-        <CategoryChips value={category} onValueChange={setCategory} />
       </div>
 
       {labels.data ? (
@@ -130,16 +133,13 @@ function RecentLabels({ labels, query, sort, onSortChange }: RecentLabelsProps) 
         <Link
           to="/"
           search={{ folder: ALL_LABELS }}
-          className={cn(
-            'rounded-sm px-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 md:px-2 md:text-[13px]',
-            labels.length <= RECENT_COUNT && 'md:hidden',
-          )}
+          className={cn(seeAllClass, 'md:px-2', labels.length <= RECENT_COUNT && 'md:hidden')}
         >
           {m.home_see_all()}
         </Link>
         <Button
           variant="outline"
-          className="h-8 px-2.5 text-[13px] font-normal shadow-none max-md:hidden"
+          className="h-8 px-2.5 text-[13px] font-normal shadow-none max-md:hidden pointer-coarse:h-11"
           disabled={isOffline}
           onClick={pickFile}
         >
@@ -172,13 +172,17 @@ function NoLabels() {
         </p>
       </div>
       <div className="flex flex-wrap justify-center gap-2.5">
-        <Button className="h-9.5 px-4" disabled={isDisabled} onClick={createDefault}>
+        <Button
+          className="h-9.5 px-4 pointer-coarse:h-11"
+          disabled={isDisabled}
+          onClick={createDefault}
+        >
           <PlusIcon />
           {m.action_new_label()}
         </Button>
         <Button
           variant="outline"
-          className="h-9.5 px-4 shadow-none"
+          className="h-9.5 px-4 shadow-none pointer-coarse:h-11"
           disabled={isDisabled}
           onClick={pickFile}
         >
@@ -232,17 +236,11 @@ function TemplateStrip({ category, onCategoryChange, query }: TemplateStripProps
     <section className="flex flex-col gap-2.5 md:gap-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold">{m.nav_templates()}</h2>
-        <Link
-          to="/templates"
-          search={category ? { category } : {}}
-          className="rounded-sm px-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 md:text-[13px]"
-        >
+        <Link to="/templates" search={category ? { category } : {}} className={seeAllClass}>
           {m.home_see_all()}
         </Link>
       </div>
-      <div className="max-md:hidden">
-        <CategoryChips value={category} onValueChange={onCategoryChange} />
-      </div>
+      <CategoryChips value={category} onValueChange={onCategoryChange} />
       {templates.length === 0 ? (
         <p className="text-sm text-muted-foreground">{m.templates_none()}</p>
       ) : (
@@ -279,7 +277,7 @@ function FolderPage({ folder }: { folder: string }) {
         <Link
           to="/"
           search={{ folder: ALL_LABELS }}
-          className={buttonVariants({ variant: 'outline' })}
+          className={cn(buttonVariants({ variant: 'outline' }))}
         >
           {m.home_show_all()}
         </Link>
@@ -321,13 +319,13 @@ function FolderPage({ folder }: { folder: string }) {
             {current && (
               <FolderMenu
                 folder={current}
-                className="max-md:size-11"
+                className="max-md:size-11 pointer-coarse:size-11"
                 onDeleted={() => void navigate({ search: {}, replace: true })}
               />
             )}
           </PageHeader>
         </div>
-        <SortMenu value={sort} onValueChange={setSort} className="max-md:-mt-3 max-md:h-9" />
+        <SortMenu value={sort} onValueChange={setSort} className="max-md:-mt-3" />
       </div>
       <FolderChips folder={folder} />
       {content}

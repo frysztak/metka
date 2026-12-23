@@ -8,11 +8,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme}
-      className="toaster group"
+      // Above the tab bar and, where there is one, the floating button of the page.
+      className="toaster group [--toast-bottom:calc(4.75rem+env(safe-area-inset-bottom))] in-[body:has([data-floating-button])]:[--toast-bottom:calc(9.25rem+env(safe-area-inset-bottom))] md:[--toast-bottom:24px]"
       // Print progress must not hide behind a later toast.
       expand
-      // Above the tab bar.
-      mobileOffset={{ bottom: "calc(4.75rem + env(safe-area-inset-bottom))" }}
+      // Sonner's idea of mobile ends at 600 px, the tab bar at 768 px.
+      offset={{ bottom: "var(--toast-bottom)" }}
+      mobileOffset={{ bottom: "var(--toast-bottom)" }}
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />
@@ -42,6 +44,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          actionButton:
+            "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-2.5",
         },
       }}
       {...props}
