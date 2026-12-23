@@ -21,6 +21,19 @@ export const LIMITS = {
   documentLength: 8_000_000,
 } as const
 
+/** Lowest and highest value of every number that editing can change. See `clampDocument`. */
+export const RANGES = {
+  labelSide: [LIMITS.labelMinMm, LIMITS.labelMaxMm],
+  safeMargin: [0, 50],
+  labelCornerRadius: [0, 50],
+  position: [-1000, 1000],
+  side: [0.05, 1000],
+  /** Points. */
+  fontSize: [1, 500],
+  outlineWidth: [0, 50],
+  shapeCornerRadius: [0, 250],
+} as const
+
 export const labelShapes = ['rect', 'round', 'tape'] as const
 export const orientations = ['landscape', 'portrait'] as const
 export const mediaTypes = ['gap', 'continuous', 'black-mark'] as const
@@ -65,7 +78,7 @@ export const dateFormats = [
 ] as const
 export const dateLocales = ['en', 'pl'] as const
 
-const side = z.number().min(LIMITS.labelMinMm).max(LIMITS.labelMaxMm)
+const inRange = ([min, max]: readonly [number, number]) => z.number().min(min).max(max)
 
 export const labelDefinitionSchema = z.object({
   shape: z.enum(labelShapes),
@@ -73,14 +86,14 @@ export const labelDefinitionSchema = z.object({
    * Size of the media, as the user measures one label: `rect` width x height, `round` twice the
    * diameter, `tape` length x tape width. Not affected by `orientation`; use `getCanvasSize`.
    */
-  width: side,
-  height: side,
+  width: inRange(RANGES.labelSide),
+  height: inRange(RANGES.labelSide),
   /** Direction in which the content is laid out. See `getCanvasSize`. */
   orientation: z.enum(orientations),
   mediaType: z.enum(mediaTypes),
-  safeMargin: z.number().min(0).max(50),
+  safeMargin: inRange(RANGES.safeMargin),
   /** Only meaningful for `rect` and `tape`. */
-  cornerRadius: z.number().min(0).max(50),
+  cornerRadius: inRange(RANGES.labelCornerRadius),
   /** `tape` only: `width` follows the content, see `reflowDocument`. */
   autoLength: z.boolean(),
 })
@@ -90,10 +103,10 @@ const elementBase = {
   /** Layer name given by the user. Empty: derived from the content, see `getLayerName`. */
   name: z.string().max(LIMITS.nameLength),
   /** Top left corner of the unrotated box. */
-  x: z.number().min(-1000).max(1000),
-  y: z.number().min(-1000).max(1000),
-  width: z.number().min(0.05).max(1000),
-  height: z.number().min(0.05).max(1000),
+  x: inRange(RANGES.position),
+  y: inRange(RANGES.position),
+  width: inRange(RANGES.side),
+  height: inRange(RANGES.side),
   /** Degrees clockwise around the centre of the box, 0 <= rotation < 360. */
   rotation: z.number().min(0).lt(360),
   locked: z.boolean(),
@@ -103,7 +116,7 @@ const elementBase = {
 const textStyle = {
   fontFamily: z.enum(fontIds),
   /** Points. */
-  fontSize: z.number().min(1).max(500),
+  fontSize: inRange(RANGES.fontSize),
   fontWeight: z.literal(fontWeights),
   align: z.enum(textAligns),
   verticalAlign: z.enum(verticalAligns),
@@ -193,10 +206,10 @@ export const shapeElementSchema = z.object({
   type: z.literal('shape'),
   shape: z.enum(shapeKinds),
   /** Drawn inside the box. 0: no outline. */
-  strokeWidth: z.number().min(0).max(50),
+  strokeWidth: inRange(RANGES.outlineWidth),
   fill: z.enum(shapeFills),
   /** `rect` only. */
-  cornerRadius: z.number().min(0).max(250),
+  cornerRadius: inRange(RANGES.shapeCornerRadius),
 })
 
 export const iconElementSchema = z.object({

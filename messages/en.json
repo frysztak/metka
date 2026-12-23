@@ -829,5 +829,10 @@
   "shortcuts_arrows": "Arrows",
   "shortcuts_space": "Space",
   "shortcuts_drag": "drag",
-  "editor_barcode_short": "Barcode"
+  "editor_barcode_short": "Barcode",
+  "editor_issue_code_crowded": "The code needs more empty space around it to be scanned reliably",
+  "editor_issue_element_broken": "This element cannot be drawn. Change its content or delete it.",
+  "editor_save_invalid": "Changes cannot be saved because of the element “{name}”. Change it or delete it.",
+  "editor_save_invalid_select": "Select it",
+  "export_resolution_limited": "This label is too large for more than {dpi} dpi."
 }

@@ -7,7 +7,14 @@ export {
   type RenderOptions,
   traceLabelShape,
 } from './canvas'
-export { exportResolutions, labelToPdf, labelToPng, labelToSvg } from './export'
+export {
+  type ExportResolution,
+  exportResolutions,
+  getExportResolution,
+  labelToPdf,
+  labelToPng,
+  labelToSvg,
+} from './export'
 export {
   areFontsLoaded,
   canvasMeasurer,
@@ -18,7 +25,7 @@ export {
   type LabelFont,
   loadAllFonts,
 } from './fonts'
-export { areImagesLoaded, ensureImagesLoaded, imageElementFromFile } from './images'
+export { areImagesLoaded, ensureImagesLoaded, imageElementFromFile, retainImages } from './images'
 export { getLabelIssues, type IssueCode, type IssueOptions, type LabelIssue } from './issues'
 export { type MonochromeOptions, type Pixels, rotatePixels, toMonochrome } from './monochrome'
 export {

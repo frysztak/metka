@@ -2,13 +2,15 @@
 import { createElement } from '../document'
 import { type ImageElement, type LabelDefinition, type LabelDocument, LIMITS } from '../schema'
 import { getCanvasSize } from '../size'
-import { roundMm } from '../geometry'
+import { MIN_ELEMENT_SIZE, roundMm } from '../geometry'
 
 /** `null`: the picture is broken. */
 const cache = new Map<string, ImageBitmap | null>()
 const pending = new Map<string, Promise<void>>()
 /** Decoded pictures are large; this covers a label being edited plus a page of thumbnails. */
 const MAX_CACHED = 60
+/** Pictures of labels that are being loaded or shown, with the number of their users. */
+const retained = new Map<string, number>()
 
 function getSources(document: LabelDocument): string[] {
   return document.elements.flatMap((element) =>
@@ -31,12 +33,41 @@ async function decode(src: string): Promise<void> {
   // Evicted bitmaps are left to the garbage collector, as another label may be drawing them.
   for (const oldest of cache.keys()) {
     if (cache.size < MAX_CACHED) break
-    cache.delete(oldest)
+    if (!retained.has(oldest)) cache.delete(oldest)
   }
   cache.set(src, bitmap)
 }
 
+/**
+ * Keeps the decoded pictures of a document until the returned function is called. Hold on to them for
+ * as long as the document is shown or drawn: otherwise loading other labels may drop them.
+ */
+export function retainImages(document: LabelDocument): () => void {
+  const sources = new Set(getSources(document))
+  for (const src of sources) retained.set(src, (retained.get(src) ?? 0) + 1)
+  let isReleased = false
+  return () => {
+    if (isReleased) return
+    isReleased = true
+    // Nothing is dropped here, only when room is needed for the next picture.
+    for (const src of sources) {
+      const users = (retained.get(src) ?? 1) - 1
+      if (users === 0) retained.delete(src)
+      else retained.set(src, users)
+    }
+  }
+}
+
 export async function ensureImagesLoaded(document: LabelDocument): Promise<void> {
+  const release = retainImages(document)
+  try {
+    await loadImages(document)
+  } finally {
+    release()
+  }
+}
+
+async function loadImages(document: LabelDocument): Promise<void> {
   await Promise.all(
     getSources(document).map((src) => {
       const loaded = cache.get(src)
@@ -111,7 +142,8 @@ export async function imageElementFromFile(
   const fit = Math.min((canvasSize.width * 0.6) / width, (canvasSize.height * 0.6) / height)
   return createElement('image', {
     src,
-    width: roundMm(width * fit),
-    height: roundMm(height * fit),
+    // A very long and thin picture must still be possible to grab.
+    width: Math.max(MIN_ELEMENT_SIZE, roundMm(width * fit)),
+    height: Math.max(MIN_ELEMENT_SIZE, roundMm(height * fit)),
   })
 }

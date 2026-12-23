@@ -1,5 +1,5 @@
 /** Boxes, rotation, hit testing and resizing. All lengths in mm, all angles in degrees clockwise. */
-import type { LabelDefinition, LabelElement } from './schema'
+import { type LabelDefinition, type LabelElement, RANGES } from './schema'
 import { getCanvasSize } from './size'
 
 export interface Point {
@@ -18,6 +18,7 @@ export interface Box extends Rect {
 }
 
 export const MIN_ELEMENT_SIZE = 0.5
+const MAX_ELEMENT_SIZE = RANGES.side[1]
 /** An element can be dragged over the edge, but this much of it stays reachable. */
 const MIN_VISIBLE = 2
 
@@ -199,9 +200,13 @@ export function resizeToPoint(
       fy === 0.5 ? 0 : height / box.height,
       minSize / Math.min(box.width, box.height),
     )
-    width = box.width * scale
-    height = box.height * scale
+    const limited = Math.min(scale, MAX_ELEMENT_SIZE / Math.max(box.width, box.height))
+    width = box.width * limited
+    height = box.height * limited
   }
+  // Here rather than afterwards, so that the opposite side stays in place.
+  width = Math.min(width, MAX_ELEMENT_SIZE)
+  height = Math.min(height, MAX_ELEMENT_SIZE)
   return resizeAround(box, width, height, anchor)
 }
 

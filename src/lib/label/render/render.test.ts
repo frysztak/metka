@@ -3,7 +3,9 @@ import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
 import { createDocument, createElement, getBounds, type LabelElement, symbologies } from '..'
 import { encodeBarcode, getCheckDigit, validateBarcode, validateQr } from '../codes'
 import { getIconPaths, iconCatalogue } from '../icons'
+import { labelTemplates } from '../templates'
 import { fakeMeasurer, rasterizeRects } from '../testing'
+import { getExportResolution } from './export'
 import { getLabelIssues } from './issues'
 import { type Pixels, rotatePixels, toMonochrome } from './monochrome'
 import { setPngResolution } from './png'
@@ -41,6 +43,9 @@ const codesOf = (...elements: LabelElement[]) =>
     dpi: 203,
     measurer: fakeMeasurer,
   }).map((issue) => issue.code)
+
+const block = (x: number, overrides = {}) =>
+  createElement('shape', { x, y: 5, width: 5, height: 10, fill: 'black', ...overrides })
 
 describe('codes', () => {
   const samples = {
@@ -106,6 +111,61 @@ describe('codes', () => {
       'text-overflow',
     ])
     expect(codesOf(createElement('qr', { value: '', hidden: true }))).toEqual([])
+  })
+
+  test('half an emoji is a wrong value, not a crash', () => {
+    const qr = createElement('qr', { x: 10, y: 5, value: 'a\ud83d' })
+    expect(codesOf(qr)).toEqual(['code-invalid-characters'])
+    expect(layoutQr(qr, 203)).toBe(null)
+    expect(validateQr('a\ud83d\ude00', 'M')).toBe(null)
+  })
+
+  test('an element that cannot be drawn is reported and leaves the others alone', () => {
+    const broken = createElement('text', { x: 5, y: 5, fit: 'wrap', content: 'throw' })
+    const measurer = {
+      ...fakeMeasurer,
+      width: (text: string) => {
+        if (text.includes('throw')) throw new Error('unexpected')
+        return fakeMeasurer.width(text, 'geist', 400)
+      },
+    }
+    const document = createDocument({ shape: 'rect', width: 50, height: 30 }, [
+      broken,
+      createElement('qr', { x: 20, y: 5 }),
+    ])
+    const issues = getLabelIssues(document, { dpi: 203, measurer })
+    expect(issues).toEqual([{ elementId: broken.id, code: 'element-broken', severity: 'error' }])
+    expect(buildSvg(document, { measurer })).toContain('crispEdges')
+    expect(() => buildSvg(document, { measurer, isStrict: true })).toThrow('unexpected')
+  })
+
+  test('codes need empty space around them', () => {
+    // 29 modules of 4 dots in 15 mm: 0.25 mm of white in the box, 2 mm are needed.
+    const qr = createElement('qr', { x: 15, y: 5, width: 15, height: 15 })
+    expect(codesOf(qr)).toEqual([])
+    expect(codesOf(qr, block(33))).toEqual([])
+    expect(codesOf(qr, block(30.5))).toEqual(['code-crowded'])
+    expect(codesOf(qr, block(30.5, { hidden: true }))).toEqual([])
+    expect(codesOf(qr, block(30.5, { fill: 'white', strokeWidth: 0 }))).toEqual([])
+    expect(codesOf(createElement('qr', { ...qr, x: 0.2 }))).toEqual(['code-crowded'])
+    // A frame around it is fine as long as its line keeps the distance.
+    const frame = { fill: 'none', strokeWidth: 0.5 } as const
+    expect(codesOf(qr, block(10, { ...frame, y: 0, width: 25, height: 25 }))).toEqual([])
+    expect(codesOf(qr, block(14.5, { ...frame, y: 4.5, width: 16, height: 16 }))).toEqual([
+      'code-crowded',
+    ])
+  })
+
+  test('templates give their codes enough space', () => {
+    const crowded = labelTemplates.flatMap((template) =>
+      getLabelIssues(reflow(template.getDocument(), fakeMeasurer), {
+        dpi: 203,
+        measurer: fakeMeasurer,
+      })
+        .filter((issue) => issue.code === 'code-crowded')
+        .map(() => template.id),
+    )
+    expect(crowded).toEqual([])
   })
 })
 
@@ -209,6 +269,13 @@ describe('reflow', () => {
     const fixed = { ...document, label: { ...document.label, autoLength: false } }
     expect(reflow(fixed, fakeMeasurer)).toBe(fixed)
   })
+
+  test('an upright tape as long as it is wide grows downwards', () => {
+    const text = createElement('shape', { x: 2, y: 5, width: 8, height: 36 })
+    const document = createDocument({ shape: 'tape', width: 24, height: 24 }, [text])
+    const upright = { ...document, label: { ...document.label, orientation: 'portrait' as const } }
+    expect(reflow(upright, fakeMeasurer).label.width).toBeGreaterThan(41)
+  })
 })
 
 const gray = (width: number, height: number, value: number, alpha = 255): Pixels => {
@@ -278,6 +345,25 @@ test('SVG escapes text and contains every element', () => {
   expect(svg).toContain('<image')
   expect(svg).not.toContain('NaN')
   expect(svg).not.toContain('undefined')
+})
+
+test('SVG fills shapes whose outline is wider than they are', () => {
+  const shapes = (['rect', 'ellipse'] as const).map((shape) =>
+    createElement('shape', { shape, x: 5, y: 5, width: 10, height: 2, strokeWidth: 1.5 }),
+  )
+  const svg = buildSvg(createDocument({ shape: 'rect', width: 50, height: 30 }, shapes), {
+    measurer: fakeMeasurer,
+  })
+  expect(svg).toContain('<rect x="0" y="0" width="10" height="2" fill="black"/>')
+  expect(svg).toContain('<ellipse cx="5" cy="1" rx="5" ry="1" fill="black"/>')
+})
+
+test('export resolutions that fit into memory', () => {
+  const small = createDocument({ shape: 'rect', width: 100, height: 150 })
+  const large = createDocument({ shape: 'rect', width: 500, height: 500 })
+  expect(getExportResolution(small, 600)).toBe(600)
+  expect(getExportResolution(large, 600)).toBe(300)
+  expect(getExportResolution(large, 203)).toBe(203)
 })
 
 test('every icon can be drawn', () => {

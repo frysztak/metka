@@ -87,6 +87,8 @@ const QR_CAPACITY: Record<ErrorCorrection, number> = { L: 2953, M: 2331, Q: 1663
 
 export function validateQr(value: string, errorCorrection: ErrorCorrection): CodeIssue | null {
   if (value === '') return 'empty'
+  // Half of an emoji, e.g. from a file cut in the middle. The encoder throws on it.
+  if (/\p{Surrogate}/u.test(value)) return 'invalid-characters'
   return new TextEncoder().encode(value).length > QR_CAPACITY[errorCorrection] ? 'too-long' : null
 }
 

@@ -29,6 +29,8 @@ export interface RenderOptions extends ContentContext {
   monochromeImages?: boolean
   /** Elements to leave out, e.g. the one whose text is being edited in place. */
   excludedIds?: readonly string[]
+  /** Throws if an element cannot be drawn, instead of leaving it out. */
+  isStrict?: boolean
 }
 
 const COLORS: Record<Ink, string> = { black: '#000', white: '#fff' }
@@ -97,6 +99,7 @@ export function renderLabel(
     now: options.now,
     copyIndex: options.copyIndex,
     excludedIds: options.excludedIds,
+    isStrict: options.isStrict,
   })
   const monochromeImages = options.monochromeImages ?? false
   const canvas = getCanvasSize(document.label)

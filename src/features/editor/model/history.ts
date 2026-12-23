@@ -1,5 +1,5 @@
 /** Undo history of a document. Pure functions over an immutable value. */
-import type { LabelDocument, LabelElement } from '@/lib/label'
+import { isSameDocument, type LabelDocument } from '@/lib/label'
 
 export interface HistoryEntry {
   document: LabelDocument
@@ -31,28 +31,6 @@ const GROUP_PAUSE_MS = 1000
 
 export function createHistory(document: LabelDocument): History {
   return { past: [], present: { document, selection: [] }, future: [], group: null }
-}
-
-function isShallowEqual(a: object, b: object): boolean {
-  if (a === b) return true
-  const [entriesA, entriesB] = [Object.entries(a), new Map(Object.entries(b))]
-  return (
-    entriesA.length === entriesB.size &&
-    entriesA.every(([key, value]) => Object.is(value, entriesB.get(key)))
-  )
-}
-
-/** Elements and the label are flat objects, so comparing their properties is a full comparison. */
-export function isSameDocument(a: LabelDocument, b: LabelDocument): boolean {
-  if (a === b) return true
-  return (
-    isShallowEqual(a.label, b.label) &&
-    a.elements.length === b.elements.length &&
-    a.elements.every((element: LabelElement, index) => {
-      const other = b.elements[index]
-      return other !== undefined && isShallowEqual(element, other)
-    })
-  )
 }
 
 /** Records an edit. An edit that changes nothing is not a step. */

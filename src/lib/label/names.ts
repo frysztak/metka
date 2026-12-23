@@ -55,6 +55,8 @@ const issueMessages: Record<IssueCode, () => string> = {
   'code-too-small': m.issue_code_too_small,
   'code-tilted': m.issue_code_tilted,
   'text-overflow': m.issue_text_overflow,
+  'code-crowded': m.editor_issue_code_crowded,
+  'element-broken': m.editor_issue_element_broken,
   'image-broken': m.issue_image_broken,
   'icon-unknown': m.issue_icon_unknown,
   'outside-label': m.issue_outside_label,

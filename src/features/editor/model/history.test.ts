@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   createDocument,
   createElement,
+  isSameDocument,
   type LabelDocument,
   patchElements,
   setLabel,
@@ -11,7 +12,6 @@ import {
   commit,
   createHistory,
   type History,
-  isSameDocument,
   MAX_STEPS,
   redo,
   seal,
