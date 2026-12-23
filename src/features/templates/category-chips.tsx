@@ -13,7 +13,7 @@ export function CategoryChips({ value, onValueChange }: CategoryChipsProps) {
     <fieldset
       aria-label={m.templates_categories()}
       // One line that scrolls on phones.
-      className="flex min-w-0 gap-2 max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 max-md:py-1 max-md:[scrollbar-width:none] md:flex-wrap"
+      className="flex min-w-0 gap-2 md:pointer-coarse:gap-y-3.5 max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 max-md:-mb-1 max-md:py-2 max-md:[scrollbar-width:none] md:flex-wrap"
     >
       <Chip isActive={value === undefined} onClick={() => onValueChange(undefined)}>
         {m.templates_all()}
@@ -43,7 +43,8 @@ function Chip({ isActive, onClick, children }: ChipProps) {
 
 export const chipClass = (isActive: boolean) =>
   cn(
-    'inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:h-8 md:text-[13px]',
+    // The hit area is larger than the chip on touch screens; scrolling rows need room for it.
+    'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-2 inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:h-8 md:text-[13px]',
     isActive
       ? 'border-primary bg-primary font-medium text-primary-foreground'
       : 'bg-background hover:bg-accent',

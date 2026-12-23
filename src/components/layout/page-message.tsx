@@ -14,7 +14,11 @@ export function PageMessage(props: { title: string; body?: string; children?: Re
         <EmptyTitle>{props.title}</EmptyTitle>
         {props.body && <EmptyDescription>{props.body}</EmptyDescription>}
       </EmptyHeader>
-      {props.children && <EmptyContent>{props.children}</EmptyContent>}
+      {props.children && (
+        <EmptyContent className="pointer-coarse:[&_:is(a,button)]:min-h-11">
+          {props.children}
+        </EmptyContent>
+      )}
     </Empty>
   )
 }

@@ -180,7 +180,7 @@ function ChoiceRow<Value extends string>(props: ChoiceRowProps<Value>) {
       </SelectTrigger>
       <SelectContent align="end">
         {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
+          <SelectItem key={option.value} value={option.value} className="pointer-coarse:min-h-11">
             {option.label}
           </SelectItem>
         ))}
@@ -197,7 +197,7 @@ function ChoiceRow<Value extends string>(props: ChoiceRowProps<Value>) {
           'data-[size=default]:h-auto border-0 bg-transparent p-0 text-[15px] text-muted-foreground shadow-none after:absolute after:inset-0 after:rounded-xl focus-visible:ring-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 md:hidden dark:bg-transparent [&>svg]:-rotate-90',
         )}
       </div>
-      <div className="hidden w-67.5 shrink-0 md:block">
+      <div className="hidden w-67.5 shrink-0 md:block pointer-coarse:[&_:is(button,[role=radio])]:min-h-11">
         {isList ? (
           select('w-full shadow-none')
         ) : (
@@ -271,40 +271,43 @@ function DataSection({ isOffline }: { isOffline: boolean }) {
   return (
     <div className="flex flex-col gap-2">
       <Section title={m.settings_data()}>
-        <div className="hidden items-center justify-between gap-4 px-5 py-3.5 text-sm md:flex">
-          <RowText label={m.settings_backup()} description={details} />
-          <div className="flex shrink-0 gap-2">
-            <Button
-              variant="outline"
-              className="px-3.5 shadow-none"
-              disabled={isOffline}
-              onClick={pickFile}
-            >
-              {m.settings_import()}
-            </Button>
-            <Button
-              variant="outline"
-              className="px-3.5 shadow-none"
+        {/* One child: the lines of the section count hidden rows as well. */}
+        <div>
+          <div className="hidden items-center justify-between gap-4 px-5 py-3.5 text-sm md:flex">
+            <RowText label={m.settings_backup()} description={details} />
+            <div className="flex shrink-0 gap-2 pointer-coarse:*:min-h-11">
+              <Button
+                variant="outline"
+                className="px-3.5 shadow-none"
+                disabled={isOffline}
+                onClick={pickFile}
+              >
+                {m.settings_import()}
+              </Button>
+              <Button
+                variant="outline"
+                className="px-3.5 shadow-none"
+                disabled={isExportDisabled}
+                onClick={exportAll}
+              >
+                {m.settings_export()}
+              </Button>
+            </div>
+          </div>
+          <div className="divide-y md:hidden">
+            <ActionRow
+              icon={<DownloadIcon />}
+              label={m.settings_export_labels()}
               disabled={isExportDisabled}
               onClick={exportAll}
-            >
-              {m.settings_export()}
-            </Button>
+            />
+            <ActionRow
+              icon={<UploadIcon />}
+              label={m.settings_import_labels()}
+              disabled={isOffline}
+              onClick={pickFile}
+            />
           </div>
-        </div>
-        <div className="divide-y md:hidden">
-          <ActionRow
-            icon={<DownloadIcon />}
-            label={m.settings_export_labels()}
-            disabled={isExportDisabled}
-            onClick={exportAll}
-          />
-          <ActionRow
-            icon={<UploadIcon />}
-            label={m.settings_import_labels()}
-            disabled={isOffline}
-            onClick={pickFile}
-          />
         </div>
       </Section>
       <p className="px-1 text-[13px]/normal text-muted-foreground">

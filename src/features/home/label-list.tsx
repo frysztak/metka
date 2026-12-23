@@ -52,7 +52,10 @@ export function SortMenu({ value, onValueChange, className }: SortMenuProps) {
           <Button
             variant="outline"
             aria-label={`${m.home_sort()}: ${sortNames[value]()}`}
-            className={cn('h-8 px-2.5 text-[13px] font-normal shadow-none', className)}
+            className={cn(
+              'h-8 pointer-coarse:h-11 px-2.5 text-[13px] font-normal shadow-none',
+              className,
+            )}
           />
         }
       >
@@ -69,7 +72,7 @@ export function SortMenu({ value, onValueChange, className }: SortMenuProps) {
               key={sort}
               value={sort}
               closeOnClick
-              className="h-8.5 pl-2.5 text-[13px]"
+              className="h-8.5 pl-2.5 text-[13px] pointer-coarse:h-11"
             >
               {sortNames[sort]()}
             </DropdownMenuRadioItem>

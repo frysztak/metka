@@ -1,13 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { createLabelDefinition, parseLength } from '@/lib/label'
-import { toLoadedRoll } from './printer-roll'
+import { toLoadedRoll, withShape } from './printer-roll'
 import {
+  formatMarginLimits,
   formatSideLimits,
   getDraftErrors,
   isSameSize,
   parseLengthValue,
   toDraft,
   toLabelDefinition,
+  toLengthValue,
 } from './size-form'
 
 const rect = createLabelDefinition({ shape: 'rect', width: 50, height: 30 })
@@ -61,8 +63,9 @@ describe('label size form', () => {
   test('reports what is wrong', () => {
     expect(errorsFor('2.9', '1')).toEqual({ width: 'range' })
     expect(errorsFor('501', '1')).toEqual({ width: 'range' })
-    expect(errorsFor('50', '15')).toEqual({ safeMargin: 'margin' })
-    expect(errorsFor('50', '-1')).toEqual({ safeMargin: 'number' })
+    expect(errorsFor('50', '15')).toEqual({ safeMargin: 'range' })
+    expect(errorsFor('50', '-1')).toEqual({ safeMargin: 'range' })
+    expect(errorsFor('50', 'x')).toEqual({ safeMargin: 'number' })
     expect(errorsFor('50', '0')).toEqual({})
   })
 
@@ -71,6 +74,25 @@ describe('label size form', () => {
       const { min, max } = formatSideLimits(units)
       expect(parseLength(min, units)).toBeGreaterThanOrEqual(3)
       expect(parseLength(max, units)).toBeLessThanOrEqual(500)
+    }
+  })
+
+  test('the largest margin it names is accepted, a bit more is not', () => {
+    for (const units of ['mm', 'in'] as const) {
+      for (const label of [
+        rect,
+        tape,
+        createLabelDefinition({ ...rect, width: 300, height: 300 }),
+      ]) {
+        const draft = toDraft(label, units)
+        const { max } = formatMarginLimits(label.shape, draft, units)
+        const withMargin = (mm: number) => ({ ...draft, safeMargin: toLengthValue(mm, units) })
+        const limit = parseLength(max, units) ?? 0
+        expect(getDraftErrors(label.shape, withMargin(limit))).toEqual({})
+        expect(getDraftErrors(label.shape, withMargin(limit + 0.3))).toEqual({
+          safeMargin: 'range',
+        })
+      }
     }
   })
 
@@ -88,6 +110,7 @@ test('a label for a tape does not take its length from the roll', () => {
     width: 40,
     height: 12,
     mediaType: 'continuous',
+    isShapeCertain: true,
   })
   const roundRoll = { shape: 'round', widthMm: 50, heightMm: 50, mediaType: 'gap' } as const
   expect(toLoadedRoll(roundRoll)).toEqual({
@@ -95,5 +118,16 @@ test('a label for a tape does not take its length from the roll', () => {
     width: 50,
     height: 50,
     mediaType: 'gap',
+    isShapeCertain: true,
   })
+})
+
+test('reading a roll of unknown shape keeps the selected one', () => {
+  const size = { shape: 'rect', widthMm: 40, heightMm: 40, mediaType: 'gap' } as const
+  const guessed = toLoadedRoll({ ...size, isShapeCertain: false })
+  expect(withShape(guessed, 'round').shape).toBe('round')
+  expect(withShape(guessed, 'rect').shape).toBe('rect')
+  // Equal sides cannot be a tape.
+  expect(withShape(guessed, 'tape').shape).toBe('rect')
+  expect(withShape(toLoadedRoll(size), 'round').shape).toBe('rect')
 })

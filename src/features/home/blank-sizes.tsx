@@ -124,7 +124,7 @@ function RemoveSize({ size, label }: { size: SavedSize; label: string }) {
       aria-label={m.home_remove_size({ size: label })}
       disabled={remove.isPending}
       onClick={() => remove.mutate({ id: size.id })}
-      className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-sm text-muted-foreground opacity-0 outline-none group-hover/tile:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:opacity-100"
+      className="absolute top-1.5 right-1.5 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:size-11 flex size-7 items-center justify-center rounded-sm text-muted-foreground opacity-0 outline-none group-hover/tile:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:opacity-100"
     >
       <XIcon className="size-3.5" />
     </button>

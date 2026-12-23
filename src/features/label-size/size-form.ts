@@ -30,7 +30,7 @@ export interface SizeDraft {
   mediaType: MediaType
 }
 
-export type LengthError = 'number' | 'range' | 'margin'
+export type LengthError = 'number' | 'range'
 export type DraftErrors = Partial<Record<'width' | 'height' | 'safeMargin', LengthError>>
 
 export function toLengthValue(mm: number, units: UnitSystem, locale?: string): LengthValue {
@@ -67,16 +67,22 @@ export function getDraftErrors(shape: LabelShape, draft: SizeDraft): DraftErrors
   if (height) errors.height = height
 
   const margin = draft.safeMargin.mm
-  if (margin === null || margin < 0) {
-    errors.safeMargin = 'number'
-  } else if (!width && !height) {
-    const sides = [
-      ...(isAutoLength(shape, draft) ? [] : [draft.width.mm]),
-      ...(shape === 'round' ? [] : [draft.height.mm]),
-    ].filter((side) => side !== null)
-    if (margin > 50 || margin * 2 >= Math.min(...sides)) errors.safeMargin = 'margin'
+  if (margin === null) errors.safeMargin = 'number'
+  else if (margin < 0 || margin > MAX_MARGIN || margin * 2 >= getShortSide(shape, draft)) {
+    errors.safeMargin = 'range'
   }
   return errors
+}
+
+const MAX_MARGIN = 50
+
+/** Of the sides that are valid; infinite without any. */
+function getShortSide(shape: LabelShape, draft: SizeDraft): number {
+  const sides = [
+    ...(isAutoLength(shape, draft) ? [] : [draft.width]),
+    ...(shape === 'round' ? [] : [draft.height]),
+  ]
+  return Math.min(...sides.flatMap((side) => (checkSide(side) ? [] : (side.mm ?? []))))
 }
 
 /** The label described by a draft without errors, else `null`. Keeps what else `initial` has set. */
@@ -115,6 +121,22 @@ export function formatSideLimits(units: UnitSystem, locale?: string): { min: str
   const min = Math.ceil(mmToInches(labelMinMm) * 100) / 100
   const max = Math.floor(mmToInches(labelMaxMm) * 100) / 100
   return { min: `${formatNumber(min, locale)} in`, max: `${formatNumber(max, locale)} in` }
+}
+
+/** Like `formatSideLimits`, for the safe margin: it has to leave something of the label. */
+export function formatMarginLimits(
+  shape: LabelShape,
+  draft: SizeDraft,
+  units: UnitSystem,
+  locale?: string,
+): { min: string; max: string } {
+  // `toDisplayUnit` rounds, possibly up.
+  const convert = (mm: number) => (units === 'mm' ? mm : mmToInches(mm))
+  const decimals = units === 'mm' ? 10 : 100
+  const half = convert(getShortSide(shape, draft) / 2) * decimals
+  // Exactly half is too much already.
+  const steps = Math.min(Math.ceil(half) - 1, Math.floor(convert(MAX_MARGIN) * decimals))
+  return { min: '0', max: `${formatNumber(steps / decimals, locale)} ${units}` }
 }
 
 /** Whether two sizes are the same choice for a new label. The length of an automatic tape is not. */
