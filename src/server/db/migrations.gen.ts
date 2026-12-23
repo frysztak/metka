@@ -31,5 +31,16 @@ export const migrations: readonly EmbeddedMigration[] = [
     "statements": [
       "ALTER TABLE `printers` ADD `head_alignment` text;"
     ]
+  },
+  {
+    "tag": "0003_printer_tuning",
+    "createdAt": 1798032014317,
+    "hash": "f928d620086969fcc0e7a60ff51d9f707d18a5b201127ad4412adfff349ab3f4",
+    "statements": [
+      "ALTER TABLE `printers` ADD `ignore_status` integer DEFAULT false NOT NULL;",
+      "ALTER TABLE `printers` ADD `ble_chunk_size` integer;",
+      "ALTER TABLE `printers` ADD `ble_chunk_delay_ms` integer;",
+      "ALTER TABLE `printers` ADD `copy_delay_ms` integer;"
+    ]
   }
 ]

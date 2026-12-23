@@ -2,6 +2,7 @@ import { desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { createId } from '@/lib/id'
 import { labelDefinitionSchema, nameSchema } from '@/lib/label'
+import { DRIVER_CONFIG_LIMITS, TUNING_LIMITS } from '@/lib/printing/limits'
 import { headAlignments, printers, printSpeeds, transportKinds } from '@/server/db/schema'
 import { notFound, orNotFound } from '../errors'
 import { publicProcedure, router } from '../init'
@@ -9,10 +10,12 @@ import { byId, idSchema } from '../inputs'
 
 const usbId = z.int().min(0).max(0xffff)
 
+const intWithin = ({ min, max }: { min: number; max: number }) => z.int().min(min).max(max)
+
 const driverIdSchema = z.string().min(1).max(100)
 const driverConfigSchema = z.object({
-  headWidthDots: z.int().min(1).max(10_000).optional(),
-  dpi: z.int().min(50).max(2400).optional(),
+  headWidthDots: intWithin(DRIVER_CONFIG_LIMITS.headWidthDots).optional(),
+  dpi: intWithin(DRIVER_CONFIG_LIMITS.dpi).optional(),
 })
 
 /** What identifies the device and how to talk to it. Omitted properties keep their value. */
@@ -41,6 +44,10 @@ const settingsInput = z.object({
   speed: z.enum(printSpeeds).nullable().optional(),
   headAlignment: z.enum(headAlignments).nullable().optional(),
   offsetXMm: z.number().min(-100).max(100).nullable().optional(),
+  ignoreStatus: z.boolean().optional(),
+  bleChunkSize: intWithin(TUNING_LIMITS.chunkSize).nullable().optional(),
+  bleChunkDelayMs: intWithin(TUNING_LIMITS.chunkDelayMs).nullable().optional(),
+  copyDelayMs: intWithin(TUNING_LIMITS.copyDelayMs).nullable().optional(),
 })
 
 type Printer = typeof printers.$inferSelect

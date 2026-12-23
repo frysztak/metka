@@ -218,6 +218,20 @@ describe('printers', () => {
     const { caller } = setup()
     const { id } = await caller.printers.upsert({ ...m220, bluetoothId: 'a' })
     await caller.printers.updateSettings({ id, headAlignment: 'right', offsetXMm: -1.5 })
+    const tuning = { ignoreStatus: true, bleChunkSize: 64, bleChunkDelayMs: 40, copyDelayMs: 0 }
+    expect(await caller.printers.updateSettings({ id, ...tuning })).toMatchObject(tuning)
+    for (const wrong of [
+      { bleChunkSize: 0 },
+      { bleChunkDelayMs: 501 },
+      { copyDelayMs: -1 },
+      // What createGenericEscPosDriver would refuse.
+      { driverConfig: { headWidthDots: 7 } },
+      { driverConfig: { headWidthDots: 4097 } },
+      { driverConfig: { dpi: 99 } },
+    ])
+      await expect(caller.printers.updateSettings({ id, ...wrong })).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+      })
     const changed = await caller.printers.updateSettings({ id, driverId: 'phomemo-m110' })
     await expect(changed).toMatchObject({
       driverId: 'phomemo-m110',

@@ -80,6 +80,12 @@ export const printers = sqliteTable(
     /** Where the roll sits under the print head. */
     headAlignment: text('head_alignment', { enum: headAlignments }),
     offsetXMm: real('offset_x_mm'),
+    /** Neither pause nor warn when the printer reports an open cover or missing labels. */
+    ignoreStatus: integer('ignore_status', { mode: 'boolean' }).notNull().default(false),
+    /** For printers that lose data; `null` means the driver's value. */
+    bleChunkSize: integer('ble_chunk_size'),
+    bleChunkDelayMs: integer('ble_chunk_delay_ms'),
+    copyDelayMs: integer('copy_delay_ms'),
     isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
     createdAt: integer('created_at').notNull(),
     lastConnectedAt: integer('last_connected_at'),
