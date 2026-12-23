@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { PrinterIcon } from 'lucide-react'
-import { usePrinterRoll } from '@/features/label-size/printer-roll'
-import { getSizeName } from '@/lib/label/names'
+import { getRollSizeName, usePrinterRoll } from '@/features/label-size/printer-roll'
 import { useSettings } from '@/lib/use-settings'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
@@ -14,7 +13,7 @@ export function PrinterCard() {
     ? [
         printer.connected ? m.home_printer_connected() : m.home_printer_disconnected(),
         ...(printer.batteryPercent === null ? [] : [`${printer.batteryPercent}%`]),
-        ...(roll ? [getSizeName(roll, settings.units)] : []),
+        ...(roll ? [getRollSizeName(roll, settings.units)] : []),
       ].join(' · ')
     : m.home_printer_none_body()
 

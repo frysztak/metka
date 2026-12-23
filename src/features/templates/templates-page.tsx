@@ -7,8 +7,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useCreateLabel } from '@/features/home/create-label'
-import { usePrinterRoll } from '@/features/label-size/printer-roll'
-import { getSizeName } from '@/lib/label/names'
+import { getRollSizeName, usePrinterRoll } from '@/features/label-size/printer-roll'
 import { useSettings } from '@/lib/use-settings'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
@@ -22,7 +21,7 @@ export function TemplatesPage() {
   const { category } = route.useSearch()
   const navigate = route.useNavigate()
   const { settings } = useSettings()
-  const { createFromTemplate, isDisabled } = useCreateLabel()
+  const { createDefault, createFromTemplate, isDisabled } = useCreateLabel()
   const { printer, roll } = usePrinterRoll()
   const [search, setSearch] = useState('')
   const [onlyFitting, setOnlyFitting] = useState(false)
@@ -36,6 +35,9 @@ export function TemplatesPage() {
     ...(category ? { category } : {}),
     ...(isFiltered ? { roll } : {}),
   })
+  const rollName = roll && getRollSizeName(roll, settings.units)
+  // Whatever is searched for: no other word or category would help.
+  const isRollUnmatched = isFiltered && filterTemplates({ roll }).length === 0
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
@@ -100,13 +102,27 @@ export function TemplatesPage() {
       </div>
 
       <CategoryChips value={category} onValueChange={setCategory} />
-      {isFiltered && (
+      {isFiltered && rollName && !isRollUnmatched && (
         <output className="text-[13px] text-muted-foreground">
-          {m.templates_fits_active({ size: getSizeName(roll, settings.units) })}
+          {m.templates_fits_active({ size: rollName })}
         </output>
       )}
 
-      {templates.length === 0 ? (
+      {isRollUnmatched && rollName ? (
+        <PageMessage
+          title={m.templates_none_for_roll({ size: rollName })}
+          body={m.templates_none_for_roll_body()}
+        >
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button variant="outline" onClick={() => setOnlyFitting(false)}>
+              {m.templates_fits_off()}
+            </Button>
+            <Button disabled={isDisabled} onClick={createDefault}>
+              {m.templates_blank_for_roll()}
+            </Button>
+          </div>
+        </PageMessage>
+      ) : templates.length === 0 ? (
         <PageMessage title={m.templates_none()} body={m.templates_none_body()}>
           <Button
             variant="outline"

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createLabelDefinition, parseLength } from '@/lib/label'
-import { toLoadedRoll } from './printer-roll'
+import { toLoadedRoll, withShape } from './printer-roll'
 import {
   formatSideLimits,
   getDraftErrors,
@@ -88,6 +88,7 @@ test('a label for a tape does not take its length from the roll', () => {
     width: 40,
     height: 12,
     mediaType: 'continuous',
+    isShapeCertain: true,
   })
   const roundRoll = { shape: 'round', widthMm: 50, heightMm: 50, mediaType: 'gap' } as const
   expect(toLoadedRoll(roundRoll)).toEqual({
@@ -95,5 +96,16 @@ test('a label for a tape does not take its length from the roll', () => {
     width: 50,
     height: 50,
     mediaType: 'gap',
+    isShapeCertain: true,
   })
+})
+
+test('reading a roll of unknown shape keeps the selected one', () => {
+  const size = { shape: 'rect', widthMm: 40, heightMm: 40, mediaType: 'gap' } as const
+  const guessed = toLoadedRoll({ ...size, isShapeCertain: false })
+  expect(withShape(guessed, 'round').shape).toBe('round')
+  expect(withShape(guessed, 'rect').shape).toBe('rect')
+  // Equal sides cannot be a tape.
+  expect(withShape(guessed, 'tape').shape).toBe('rect')
+  expect(withShape(toLoadedRoll(size), 'round').shape).toBe('rect')
 })

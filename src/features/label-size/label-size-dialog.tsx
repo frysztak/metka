@@ -40,7 +40,7 @@ import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { LabelOutline } from './label-outline'
-import { usePrinterRoll } from './printer-roll'
+import { usePrinterRoll, withShape } from './printer-roll'
 import {
   formatSideLimits,
   getDraftErrors,
@@ -142,10 +142,11 @@ function SizeForm({ mode, initial, units, onSubmit }: SizeFormProps) {
 
   const readFromPrinter = () => {
     if (!roll) return
-    setShape(roll.shape)
+    const size = withShape(roll, shape)
+    setShape(size.shape)
     setDrafts((all) => ({
       ...all,
-      [roll.shape]: toDraft(createLabelDefinition(roll), units, locale),
+      [size.shape]: toDraft(createLabelDefinition(size), units, locale),
     }))
   }
 
@@ -160,7 +161,9 @@ function SizeForm({ mode, initial, units, onSubmit }: SizeFormProps) {
 
   const readHint = printer
     ? roll
-      ? undefined
+      ? roll.isShapeCertain
+        ? undefined
+        : m.size_read_no_shape({ printer: printer.name })
       : m.size_read_no_roll({ printer: printer.name })
     : m.size_read_no_printer()
 

@@ -68,7 +68,30 @@ test('templates are filtered by category, words and roll together', () => {
   expect(findIds({})).toHaveLength(16)
   expect(findIds({ category: 'cables' })).toEqual(['cable-flag', 'cable-tag'])
   expect(findIds({ search: ' FREEZER ' })).toEqual(['freezer-bag'])
-  const roll = { shape: 'rect', width: 40, height: 30, mediaType: 'gap' } as const
+  const roll = {
+    shape: 'rect',
+    width: 40,
+    height: 30,
+    mediaType: 'gap',
+    isShapeCertain: true,
+  } as const
   expect(findIds({ category: 'kitchen', roll })).toEqual(['freezer-bag'])
   expect(findIds({ roll: { ...roll, shape: 'round' } })).toEqual([])
+})
+
+test('a roll of unknown shape does not rule out templates because of their shape', () => {
+  const guessed = {
+    shape: 'rect',
+    width: 40,
+    height: 40,
+    mediaType: 'gap',
+    isShapeCertain: false,
+  } as const
+  const round = findIds({ roll: { ...guessed, shape: 'round', isShapeCertain: true } })
+  expect(round).toContain('spice-lid')
+  expect(findIds({ roll: { ...guessed, isShapeCertain: true } })).not.toContain('spice-lid')
+  expect(findIds({ roll: guessed })).toEqual(expect.arrayContaining(round))
+  expect(findIds({ roll: { ...guessed, shape: 'round' } })).toEqual(findIds({ roll: guessed }))
+  // The size still counts.
+  expect(findIds({ roll: { ...guessed, width: 50, height: 50 } })).toEqual([])
 })

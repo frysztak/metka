@@ -32,6 +32,26 @@ function useFolderNameCheck() {
       : undefined
 }
 
+interface FolderNameMutation {
+  error: { data?: { code?: string } | null } | null
+  variables: { name: string } | undefined
+}
+
+/** The server knows about folders that were made elsewhere; this list may not yet. */
+const isConflict = (error: FolderNameMutation['error']) => error?.data?.code === 'CONFLICT'
+
+/** Why the server has refused this name, until another one is typed. */
+function getConflict({ error, variables }: FolderNameMutation, name: string) {
+  return isConflict(error) && variables && foldText(variables.name) === foldText(name)
+    ? m.home_folder_exists()
+    : undefined
+}
+
+function handleNameError(error: NonNullable<FolderNameMutation['error']>) {
+  if (isConflict(error)) refreshLabels()
+  else showMutationError(error)
+}
+
 interface NewFolderDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -47,18 +67,21 @@ export function NewFolderDialog({ open, onOpenChange, onCreated }: NewFolderDial
         onOpenChange(false)
         onCreated?.(folder)
       },
-      onError: showMutationError,
+      onError: handleNameError,
     }),
   )
   return (
     <NameDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(isOpen) => {
+        create.reset()
+        onOpenChange(isOpen)
+      }}
       title={m.home_new_folder()}
       fieldLabel={m.home_folder_name()}
       submitLabel={m.home_create()}
       isPending={create.isPending}
-      validate={(name) => checkName(name)}
+      validate={(name) => checkName(name) ?? getConflict(create, name)}
       onSubmit={(name) => create.mutate({ name })}
     />
   )
@@ -82,7 +105,7 @@ export function FolderMenu({ folder, className, onDeleted }: FolderMenuProps) {
         refreshLabels()
         close()
       },
-      onError: showMutationError,
+      onError: handleNameError,
     }),
   )
   const remove = useMutation(
@@ -133,13 +156,17 @@ export function FolderMenu({ folder, className, onDeleted }: FolderMenuProps) {
       </DropdownMenu>
       <NameDialog
         open={dialog === 'rename'}
-        onOpenChange={(open) => !open && close()}
+        onOpenChange={(open) => {
+          if (open) return
+          rename.reset()
+          close()
+        }}
         title={m.home_rename_folder()}
         fieldLabel={m.home_folder_name()}
         submitLabel={m.home_save()}
         initialName={folder.name}
         isPending={rename.isPending}
-        validate={(name) => checkName(name, folder.id)}
+        validate={(name) => checkName(name, folder.id) ?? getConflict(rename, name)}
         onSubmit={(name) => rename.mutate({ id: folder.id, name })}
       />
       <ConfirmDialog

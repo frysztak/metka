@@ -115,7 +115,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Link>
             ))}
             {isHome && (
-              <NewLabelButton className="absolute -top-[72px] right-4 h-13 rounded-2xl pr-5 pl-4 text-[15px] shadow-lg [&_svg:not([class*='size-'])]:size-5" />
+              // Toasts keep clear of it, see `Toaster`.
+              <NewLabelButton
+                data-floating-button
+                className="absolute -top-[72px] right-4 h-13 rounded-2xl pr-5 pl-4 text-[15px] shadow-lg [&_svg:not([class*='size-'])]:size-5"
+              />
             )}
           </nav>
         )}
@@ -150,10 +154,10 @@ function SearchButton() {
   )
 }
 
-function NewLabelButton({ className }: { className: string }) {
+function NewLabelButton(props: { className: string; 'data-floating-button'?: boolean }) {
   const { createDefault, isDisabled } = useCreateLabel()
   return (
-    <Button className={className} disabled={isDisabled} onClick={createDefault}>
+    <Button {...props} disabled={isDisabled} onClick={createDefault}>
       <PlusIcon />
       {m.action_new_label()}
     </Button>
