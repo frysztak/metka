@@ -7,9 +7,13 @@ services:
       - '3000:3000'
     volumes:
       - metka-data:/data
+      # Or a directory of the host. It must be writable for Metka: chown 65532:65532 ./data
+      # - ./data:/data
       # Built-in HTTPS, see README. The files must be readable by uid 65532.
       # - ./certs:/certs:ro
     # environment:
+    #   # Needed to open Metka under a public name, for example behind a reverse proxy. See README.
+    #   METKA_ALLOWED_HOSTS: labels.example.com
     #   TLS_CERT_FILE: /certs/cert.pem
     #   TLS_KEY_FILE: /certs/key.pem
 

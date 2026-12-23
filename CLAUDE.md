@@ -21,8 +21,8 @@ Stack: TanStack Start (SPA mode), React 19 + React Compiler, tRPC 11 + TanStack 
 - `src/routes/` file routes. `_app.tsx` is a pathless layout with header and navigation; put full-screen routes (the editor) next to it, not inside it. `api/trpc.$.ts` serves tRPC.
 - `src/components/ui/` shadcn components (not linted or formatted). `src/components/layout/` shell. `src/components/` shared.
 - `src/lib/` client code: `trpc.ts`, `theme.ts`, `pwa.ts`, `printing/` (framework-free printer drivers), `label/` (document model and rendering, see below). `label/index.ts` and `settings.ts` are shared with the server.
-- `src/server/` server code: `db/`, `trpc/`. Client code may only `import type` from here.
-- `server/main.ts` production entry: static assets, API, SPA fallback, TLS, health check.
+- `src/server/` server code: `db/`, `trpc/`, `http/guard.ts` (host, origin and content type checks, security headers). Client code may only `import type` from here.
+- `server/main.ts` production entry: TLS, health check, shutdown. `server/app.ts` answers the requests: static assets, API, SPA fallback; test HTTP behaviour there.
 - `scripts/build.ts` the whole production build. `messages/{en,pl}.json` translations. `drizzle/` SQL migrations.
 - `docs/design/*.dc.html` design reference. Match it.
 - Generated, never edit: `src/routeTree.gen.ts`, `src/server/db/migrations.gen.ts`, `src/paraglide/`.
@@ -33,13 +33,13 @@ TypeScript strict, no `any`, no `!`, no enums (use `as const` unions), named exp
 
 ## Labels
 
-- **Model** (`@/lib/label`): `LabelDocument = { schemaVersion, label, elements }`, plain JSON, millimetres everywhere except `fontSize` (points). Array order is stacking order, last on top. Change documents only through the helpers in `document.ts` (immutable). Untrusted data goes through `migrateDocument` or `parseMetkaFile`. Changing the format: see the top of `schema.ts`.
+- **Model** (`@/lib/label`): `LabelDocument = { schemaVersion, label, elements }`, plain JSON, millimetres everywhere except `fontSize` (points). Array order is stacking order, last on top. Change documents only through the helpers in `document.ts` (immutable). Untrusted data goes through `migrateDocument` or `openMetkaFile`. Changing the format: see the top of `schema.ts`.
 - `label.width/height` describe the media and do not change with `orientation`. Elements live on `getCanvasSize(label)`.
 - **Rendering** (`@/lib/label/render`, browser only): `const ready = await prepareLabel(doc)` loads fonts and pictures and updates what follows the text (`hug` boxes, tape length); then `renderLabel(ready, ctx, { pixelsPerMm })` is synchronous. `reflowDocument` after each text edit. Printing: `renderForPrint(doc, { dpi, driverRotation, copyIndex })`, per copy if `hasSerial(doc)`. Files: `labelToPng/Pdf/Svg`, `createLabelFile`. Problems to show: `getLabelIssues`.
 - Never scale the canvas context for `renderLabel`; pass a larger `pixelsPerMm`. Codes and lines snap to whole pixels.
 - Static pictures: `<LabelCanvas document pixelsPerMm />`. Names and messages: `@/lib/label/names`. Templates: `@/lib/label/templates`. Icons: `@/lib/label/icons`.
 - A label font needs an id in `schema.ts` (never remove one), an entry in `render/fonts.ts` and its faces in `src/styles/label-fonts.css`.
-- **API**: routers `labels`, `folders`, `printers`, `sizes`, `settings`, `backup`. `labels.list` has no documents; load them with `labelThumbnailOptions(row)`. Open a label with `labelQueryOptions(id)`, save with `useLabelAutosave` (`@/lib/labels`); it handles `revision` conflicts. Preferences: `useSettings`.
+- **API**: routers `labels`, `folders`, `printers`, `sizes`, `settings`, `backup`. `labels.list` has no documents; load them with `labelThumbnailOptions(row)`. Open a label with `labelQueryOptions(id)`, save with `useLabelAutosave` (`@/lib/labels`); it handles `revision` conflicts. Preferences: `useSettings`. Backups only through `@/lib/backup`, which works in batches: neither side may hold all labels at once.
 - New ids: `createId()`, not `crypto.randomUUID()` (missing over plain HTTP).
 
 ## How to
@@ -47,6 +47,7 @@ TypeScript strict, no `any`, no `!`, no enums (use `as const` unions), named exp
 - **Route**: add a file in `src/routes/`; the dev server or build regenerates the route tree. Run one of them before `typecheck`.
 - **tRPC procedure**: add a file in `src/server/trpc/routers/`, mount it in `router.ts`. In components: `useQuery(trpc.x.y.queryOptions(input))`, `useMutation(trpc.x.y.mutationOptions({ onSuccess: () => queryClient.invalidateQueries(trpc.x.pathFilter()) }))`. Test with `createCallerFactory` and `openDatabase(':memory:')`.
 - **Message**: add the key to both `messages/en.json` and `messages/pl.json`, call `m.key()` from `@/paraglide/messages`.
+- **Changed answer of a query**: if clients cannot work with the old one, increase `API_CACHE_VERSION` in `scripts/api-cache.ts`; the offline cache may still hold it.
 - **shadcn component**: `bunx --bun shadcn@latest add <name>` (style `base-vega`). These are Base UI: use the `render` prop, not `asChild`.
 - **Migration**: edit `src/server/db/schema.ts`, run `bun run db:generate`, commit `drizzle/` and `migrations.gen.ts`. They are applied at server start.
 
