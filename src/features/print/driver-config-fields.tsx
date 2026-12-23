@@ -11,6 +11,7 @@ const RESOLUTIONS = [180, 203, 300]
 export function DriverConfigFields(props: {
   value: DriverConfig
   onChange: (config: DriverConfig) => void
+  isDisabled?: boolean
 }) {
   const { onChange } = props
   const id = useId()
@@ -40,6 +41,7 @@ export function DriverConfigFields(props: {
             </FieldLabel>
             <Select
               value={config[key]}
+              disabled={props.isDisabled}
               onValueChange={(next) => next !== null && onChange({ ...config, [key]: next })}
             >
               <SelectTrigger id={`${id}-${key}`} className="w-full px-3 max-md:h-11!">

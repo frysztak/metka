@@ -43,7 +43,7 @@ export const connections = new PrinterConnections({
 })
 
 export const printTasks = new PrintTasks({
-  connect: (printer) => connections.connect(printer),
+  connect: (printer, signal) => connections.connect(printer, { signal }),
   onPrinted: (id) => {
     void trpcClient.labels.markPrinted
       .mutate({ id })

@@ -9,16 +9,19 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { formatDimensions } from '@/lib/label'
 import { getSizeName } from '@/lib/label/names'
-import type { PrintError } from '@/lib/printing'
+import type { PrintError, PrintWarning } from '@/lib/printing'
 import { useSettings } from '@/lib/use-settings'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { CompactNotice, Notice } from './notice'
 import { rollFromSize } from './rolls'
+import { saveSettings } from './printer-actions'
 import { printTasks } from './session'
 import type { PrintTask } from './tasks'
 import { getErrorText } from './texts'
@@ -57,8 +60,16 @@ function getPercent({ spec, earlierCopies, job }: PrintTask): number {
   return Math.min(100, Math.round(((earlierCopies + sent) / spec.copies) * 100))
 }
 
+/** What to say instead of the remaining time; the most pressing first. */
+function getWarningText(warnings: readonly PrintWarning[]): string | null {
+  if (warnings.includes('out-of-labels')) return m.print_warning_paper()
+  if (warnings.includes('cover-open')) return m.print_warning_cover()
+  return warnings.includes('overheated') ? m.print_overheated() : null
+}
+
 function ProgressCard({ task }: { task: PrintTask }) {
   const { spec, earlierCopies, job, isCancelling } = task
+  const warning = getWarningText(job?.warnings ?? [])
   const isPreparing = !job || job.state === 'preparing'
   const title = isCancelling
     ? m.print_cancelling()
@@ -79,8 +90,8 @@ function ProgressCard({ task }: { task: PrintTask }) {
           <span aria-live="off" className="text-[13px] text-muted-foreground">
             {isCancelling ? (
               m.print_cancelling_hint()
-            ) : job?.warnings.includes('overheated') ? (
-              m.print_overheated()
+            ) : warning ? (
+              warning
             ) : isPreparing ? null : (
               <RemainingTime key={job.remainingMs} ms={job.remainingMs} />
             )}
@@ -113,6 +124,12 @@ function RemainingTime({ ms }: { ms: number }) {
 function PausedCard({ task }: { task: PrintTask }) {
   const { settings } = useSettings()
   const { roll } = task.spec
+  const [isForever, setIsForever] = useState(false)
+  const proceed = () => {
+    if (!isForever) return printTasks.resume()
+    printTasks.ignoreStatus()
+    void saveSettings(task.spec.printer, { ignoreStatus: true })
+  }
   const isCoverOpen = task.job?.pauseReason === 'cover-open'
   return (
     <Card isAlert>
@@ -132,16 +149,18 @@ function PausedCard({ task }: { task: PrintTask }) {
           <span className="size-2 animate-pulse rounded-full bg-border-strong motion-reduce:animate-none" />
           {m.print_waiting()}
         </div>
+        <p className="text-[13px] leading-normal text-muted-foreground">
+          {m.print_continue_hint()}
+        </p>
+        <Label className="gap-2 text-[13px] font-normal">
+          <Checkbox checked={isForever} onCheckedChange={setIsForever} />
+          {m.print_ignore_status()}
+        </Label>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" className={small} onClick={() => printTasks.cancel()}>
             {m.print_cancel_print()}
           </Button>
-          <Button
-            variant="outline"
-            className={small}
-            title={m.print_continue_hint()}
-            onClick={() => printTasks.resume()}
-          >
+          <Button variant="outline" className={small} onClick={proceed}>
             {m.print_continue_anyway()}
           </Button>
         </div>
@@ -213,7 +232,7 @@ function FailedCard({ task, error }: { task: PrintTask; error: PrintError | null
         title={isLost ? m.print_lost_title({ name: printer.name }) : m.print_failed_title()}
         body={
           isLost
-            ? `${printed} ${kind === 'usb' ? m.print_lost_hint_usb() : m.print_lost_hint()}`
+            ? `${printed} ${m.print_lost_check()} ${kind === 'usb' ? m.print_lost_hint_usb() : m.print_lost_hint()}`
             : `${completedCopies > 0 ? `${printed} ` : ''}${error ? getErrorText(error, kind) : ''}`
         }
       >
@@ -244,7 +263,9 @@ export function DoneNotice({ task, onClose }: { task: PrintTask; onClose: () => 
         title={isComplete ? m.print_done({ count: completedCopies }) : m.print_cancelled()}
         body={
           isComplete
-            ? m.print_done_hint()
+            ? spec.isTest
+              ? m.print_done_hint_test()
+              : m.print_done_hint()
             : m.print_partly_printed({ count: completedCopies, total: spec.copies })
         }
       >

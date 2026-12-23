@@ -26,6 +26,8 @@ export interface PrintSpec {
   render: (copyIndex: number) => Promise<Bitmap1>
   /** Copies differ (serial numbers), so each one has to be rendered. */
   isSerial: boolean
+  /** The built-in test label. */
+  isTest?: boolean
   /** The same label, scaled to another roll. */
   fitTo: ((roll: Roll) => PrintSpec) | null
 }
@@ -50,7 +52,7 @@ export interface PrintTask {
 }
 
 interface PrintTasksOptions {
-  connect: (printer: SavedPrinter) => Promise<PrinterConnection>
+  connect: (printer: SavedPrinter, signal: AbortSignal) => Promise<PrinterConnection>
   /** A stored label came out at least once. */
   onPrinted: (labelId: string) => void
 }
@@ -64,6 +66,7 @@ export class PrintTasks {
   readonly #listeners = new Set<() => void>()
   #task: PrintTask | null = null
   #job: PrintJob | null = null
+  #connecting = new AbortController()
   #lastId = 0
 
   constructor(options: PrintTasksOptions) {
@@ -110,16 +113,25 @@ export class PrintTasks {
     if (this.#task?.result?.error?.code === 'chooser-cancelled') this.#update({ result: failed })
   }
 
-  /** Stops after the current label. */
+  /** Stops after the current label, or at once while still connecting. */
   cancel(): void {
     if (!this.isActive) return
     this.#update({ isCancelling: true })
+    this.#connecting.abort()
     this.#job?.cancel()
   }
 
   /** Goes on although the printer still reports a problem. */
   resume(): void {
     this.#job?.resume()
+  }
+
+  /** Like `resume`, and never pauses this task for such reports again. */
+  ignoreStatus(): void {
+    if (!this.#task) return
+    const { spec } = this.#task
+    this.#update({ spec: { ...spec, printer: { ...spec.printer, ignoreStatus: true } } })
+    this.#job?.ignoreStatus()
   }
 
   dismiss(): void {
@@ -147,7 +159,8 @@ export class PrintTasks {
 
   async #print(spec: PrintSpec, offset: number): Promise<TaskResult> {
     const cancelled = { outcome: 'cancelled', error: null } as const
-    const connection = await this.#options.connect(spec.printer)
+    this.#connecting = new AbortController()
+    const connection = await this.#options.connect(spec.printer, this.#connecting.signal)
     if (this.#task?.isCancelling) return cancelled
     const bitmap = await spec.render(offset)
     if (this.#task?.isCancelling) return cancelled
@@ -158,6 +171,8 @@ export class PrintTasks {
       settings: spec.settings,
       label: spec.size,
       ignoreMediaMismatch: spec.ignoreMediaMismatch,
+      ignoreStatus: spec.printer.ignoreStatus,
+      copyDelayMs: spec.printer.copyDelayMs ?? undefined,
     })
     this.#job = job
     const showProgress = () => {

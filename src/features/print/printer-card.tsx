@@ -145,14 +145,24 @@ export function PrinterRow({ view, onOpen }: { view: PrinterView; onOpen: () => 
           </p>
         </div>
         <SettingsButton name={printer.name} onOpen={onOpen} />
-        <Button
-          className="h-10 rounded-lg px-3.5 md:h-9 md:rounded-md"
-          disabled={isConnecting || !driver}
-          onClick={() => connectPrinter(printer)}
-        >
-          {isConnecting && <BusyIcon />}
-          {lost ? m.printers_reconnect() : m.printers_connect()}
-        </Button>
+        {isConnecting ? (
+          <Button
+            variant="outline"
+            className="h-10 rounded-lg px-3.5 md:h-9 md:rounded-md"
+            onClick={() => connections.cancelConnect(printer.id)}
+          >
+            <BusyIcon />
+            {m.print_cancel()}
+          </Button>
+        ) : (
+          <Button
+            className="h-10 rounded-lg px-3.5 md:h-9 md:rounded-md"
+            disabled={!driver}
+            onClick={() => connectPrinter(printer)}
+          >
+            {lost ? m.printers_reconnect() : m.printers_connect()}
+          </Button>
+        )}
       </div>
       {error && !isConnecting && (
         <p role="alert" className="text-[13px] leading-normal text-destructive">

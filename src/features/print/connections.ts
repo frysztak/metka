@@ -8,9 +8,11 @@ import {
   PrinterConnection,
   type PrinterStatus,
   PrintError,
+  startTimer,
   toPrintError,
   type TransportState,
   VirtualTransport,
+  withAbort,
 } from '@/lib/printing'
 import type { AppRouter } from '@/server/trpc/router'
 
@@ -45,7 +47,12 @@ export interface ConnectionsOptions {
     options: BluetoothChooserOptions,
   ) => Promise<DiscoveredPrinter>
   virtualTransport?: VirtualTransport
+  /** How long connecting may take, not counting the chooser. */
+  connectTimeoutMs?: number
 }
+
+/** A printer that is on answers within a few seconds, even if the first attempts fail. */
+const CONNECT_TIMEOUT_MS = 25_000
 
 export interface ConnectOptions {
   /** Never open a chooser; for attempts that no click started. */
@@ -53,6 +60,15 @@ export interface ConnectOptions {
   signal?: AbortSignal
   /** The device, if the user has just chosen it. */
   device?: DiscoveredPrinter
+}
+
+interface Attempt {
+  promise: Promise<PrinterConnection>
+  controller: AbortController
+  silent: boolean
+  driverKey: string
+  /** Callers that have not given up. */
+  waiting: number
 }
 
 interface Entry {
@@ -92,6 +108,14 @@ function describeDevice(device: DiscoveredPrinter): Partial<PrinterInput> {
       }
 }
 
+function applyPacing(connection: PrinterConnection, printer: SavedPrinter): void {
+  if (printer.transport !== 'bluetooth') return
+  connection.transport.setPacing({
+    chunkSize: printer.bleChunkSize ?? undefined,
+    chunkDelayMs: printer.bleChunkDelayMs ?? undefined,
+  })
+}
+
 /**
  * The open connections of this browser tab. Which printers exist and how they are set up is on the
  * server; this only knows them by id. Fits `useSyncExternalStore`.
@@ -100,7 +124,7 @@ export class PrinterConnections {
   readonly virtualTransport: VirtualTransport
   readonly #options: ConnectionsOptions
   readonly #entries = new Map<string, Entry>()
-  readonly #attempts = new Map<string, Promise<PrinterConnection>>()
+  readonly #attempts = new Map<string, Attempt>()
   readonly #errors = new Map<string, PrintError>()
   readonly #listeners = new Set<() => void>()
   #snapshot: ConnectionsSnapshot = { links: new Map(), selectedId: null }
@@ -138,40 +162,99 @@ export class PrinterConnections {
   /**
    * Connects to a saved printer, if necessary with the browser's chooser; call it from a click
    * handler unless `silent`. Rejects with a PrintError. Does nothing if it is connected already.
+   * Several calls share one attempt, which ends when all of their signals are aborted. A click does not
+   * share a silent one: that may give up early and never opens the chooser.
    */
   connect(printer: SavedPrinter, options: ConnectOptions = {}): Promise<PrinterConnection> {
+    const { silent = false, signal, device } = options
+    const driverKey = getDriverKey(printer)
     const running = this.#attempts.get(printer.id)
-    if (running) return running
+    if (
+      running &&
+      !running.controller.signal.aborted &&
+      !device &&
+      running.driverKey === driverKey &&
+      (silent || !running.silent)
+    )
+      return this.#join(running, signal)
     const current = this.#entries.get(printer.id)
     if (
+      !running &&
       current?.connection.getSnapshot().state === 'connected' &&
-      current.driverKey === getDriverKey(printer)
+      current.driverKey === driverKey
     ) {
-      if (!options.silent) this.select(printer.id)
+      applyPacing(current.connection, printer)
+      if (!silent) this.select(printer.id)
       return Promise.resolve(current.connection)
     }
     this.#errors.delete(printer.id)
-    const attempt = this.#connect(printer, options)
+    const controller = new AbortController()
+    running?.controller.abort()
+    const cleanedUp = running?.promise.then(
+      () => undefined,
+      () => undefined,
+    )
+    const promise = this.#connect(printer, { ...options, signal: controller.signal }, cleanedUp)
       .catch((cause: unknown) => {
         const error = toPrintError(cause, 'connect-failed')
-        if (!options.silent && error.code !== 'chooser-cancelled' && error.code !== 'aborted')
+        if (!silent && error.code !== 'chooser-cancelled' && error.code !== 'aborted')
           this.#errors.set(printer.id, error)
         throw error
       })
       .finally(() => {
-        this.#attempts.delete(printer.id)
+        if (this.#attempts.get(printer.id) === attempt) this.#attempts.delete(printer.id)
         this.#update()
       })
+    const attempt: Attempt = { promise, controller, silent, driverKey, waiting: 0 }
     this.#attempts.set(printer.id, attempt)
     this.#update()
-    return attempt
+    return this.#join(attempt, signal)
   }
 
-  async #connect(printer: SavedPrinter, options: ConnectOptions): Promise<PrinterConnection> {
+  /** Ends an attempt to connect, whoever started it. */
+  cancelConnect(id: string): void {
+    this.#attempts.get(id)?.controller.abort()
+  }
+
+  #join(attempt: Attempt, signal: AbortSignal | undefined): Promise<PrinterConnection> {
+    attempt.waiting++
+    if (!signal) return attempt.promise
+    const leave = () => {
+      if (--attempt.waiting === 0) attempt.controller.abort()
+    }
+    const stopListening = () => signal.removeEventListener('abort', leave)
+    if (signal.aborted) leave()
+    else signal.addEventListener('abort', leave, { once: true })
+    attempt.promise.then(stopListening, stopListening)
+    return withAbort(attempt.promise, signal)
+  }
+
+  async #openLink(connection: PrinterConnection, signal: AbortSignal | undefined): Promise<void> {
+    const timeout = new AbortController()
+    const ms = this.#options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS
+    const stopTimer = startTimer(ms, () => timeout.abort())
+    try {
+      const signals = signal ? [signal, timeout.signal] : [timeout.signal]
+      await connection.connect({ signal: AbortSignal.any(signals) })
+    } catch (error) {
+      if (!timeout.signal.aborted || signal?.aborted) throw error
+      throw new PrintError('connect-failed', 'The printer did not answer in time', { cause: error })
+    } finally {
+      stopTimer()
+    }
+  }
+
+  async #connect(
+    printer: SavedPrinter,
+    options: ConnectOptions & { signal: AbortSignal },
+    cleanedUp: Promise<void> | undefined,
+  ): Promise<PrinterConnection> {
+    if (cleanedUp) await cleanedUp
     const driver = this.getDriver(printer)
     if (!driver) throw new PrintError('no-compatible-interface', `No driver ${printer.driverId}`)
     const { connection, device } = await this.#prepareEntry(printer, driver, options)
-    await connection.connect({ signal: options.signal })
+    applyPacing(connection, printer)
+    await this.#openLink(connection, options.signal)
     if (!options.silent) this.select(printer.id)
     // Printing works without this, for example while the server is unreachable.
     await this.#options
@@ -189,7 +272,7 @@ export class PrinterConnections {
   async #prepareEntry(
     printer: SavedPrinter,
     driver: PrinterDriver,
-    options: ConnectOptions,
+    options: ConnectOptions & { signal: AbortSignal },
   ): Promise<Entry> {
     const known = this.#entries.get(printer.id)
     const isVirtual = printer.transport === 'virtual'
@@ -209,11 +292,11 @@ export class PrinterConnections {
 
   async #findDevice(
     printer: SavedPrinter,
-    { silent = false }: ConnectOptions,
+    { silent = false, signal }: ConnectOptions & { signal: AbortSignal },
   ): Promise<DiscoveredPrinter> {
     if (printer.transport !== 'bluetooth' && printer.transport !== 'usb')
       throw new PrintError('no-compatible-interface', `${printer.transport} has no connection`)
-    const permitted = (await this.#options.listPermitted()).find((device) =>
+    const permitted = (await withAbort(this.#options.listPermitted(), signal)).find((device) =>
       isSameDevice(printer, device),
     )
     if (permitted) return permitted
@@ -222,7 +305,7 @@ export class PrinterConnections {
     if (printer.usbSerialNumber && this.#entries.has(printer.id))
       throw new PrintError('connect-failed', 'The USB device is not plugged in')
     const name = (printer.transport === 'bluetooth' && printer.deviceName) || undefined
-    const chosen = await this.#options.request(printer.transport, { name })
+    const chosen = await withAbort(this.#options.request(printer.transport, { name }), signal)
     const isExpected =
       isSameDevice(printer, chosen) ||
       // Every browser has its own Bluetooth ids.
@@ -231,15 +314,20 @@ export class PrinterConnections {
     return chosen
   }
 
-  /** Connects to a device that is not saved yet and saves it. */
+  /**
+   * Connects to a device that is not saved yet and saves it. The server recognises a known printer by its
+   * name or serial number; `separate` saves another one all the same.
+   */
   async add(
     device: DiscoveredPrinter,
     model: { driver: PrinterDriver; config?: DriverConfig },
+    { signal, separate }: { signal?: AbortSignal; separate?: boolean } = {},
   ): Promise<SavedPrinter> {
     const { driver, config = null } = model
     const connection = new PrinterConnection(device.createTransport(driver), driver)
-    await connection.connect()
+    await this.#openLink(connection, signal)
     return this.#saveNew({ connection, device }, driver, {
+      separate,
       driverConfig: config,
       transport: device.kind,
       ...describeDevice(device),
@@ -274,10 +362,13 @@ export class PrinterConnections {
     return printer
   }
 
-  /** Call after the model of a printer was changed. Connects again if it was connected. */
+  /**
+   * Call after the model of a printer was changed. Connects again if it was connected. A label that is
+   * being printed is not cut off; the next `connect` notices the change.
+   */
   async applyModel(printer: SavedPrinter): Promise<void> {
     const entry = this.#entries.get(printer.id)
-    if (!entry || entry.driverKey === getDriverKey(printer)) return
+    if (!entry || entry.driverKey === getDriverKey(printer) || entry.connection.isPrinting) return
     const wasConnected = entry.connection.getSnapshot().state === 'connected'
     await entry.connection.disconnect()
     if (wasConnected) await this.connect(printer, { silent: true })

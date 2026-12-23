@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/select'
 import { formatLength, type LabelDocument } from '@/lib/label'
 import { getSizeName } from '@/lib/label/names'
+import { prepareLabel } from '@/lib/label/render'
 import { isPrintError, type PrinterDriver, type PrintSpeed } from '@/lib/printing'
 import { useSettings } from '@/lib/use-settings'
 import { m } from '@/paraglide/messages'
@@ -60,13 +61,18 @@ export function PrintDialog({ open, onOpenChange, label }: PrintDialogProps) {
         showCloseButton={false}
         className="flex flex-col gap-0 overflow-hidden rounded-2xl p-0 max-md:inset-0 max-md:h-dvh max-md:max-w-none max-md:translate-0 max-md:rounded-none max-md:ring-0 md:h-150 md:max-h-[calc(100dvh-2rem)] md:max-w-[min(1000px,calc(100%-2rem))] data-nested-dialog-open:after:absolute data-nested-dialog-open:after:inset-0 data-nested-dialog-open:after:z-10 data-nested-dialog-open:after:bg-black/20"
       >
-        <PrintForm label={label} onClose={() => onOpenChange(false)} />
+        <PrintForm isOpen={open} label={label} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )
 }
 
-function PrintForm({ label, onClose }: { label: PrintDialogProps['label']; onClose: () => void }) {
+function PrintForm(props: {
+  isOpen: boolean
+  label: PrintDialogProps['label']
+  onClose: () => void
+}) {
+  const { isOpen, label, onClose } = props
   const { document } = label
   const { settings } = useSettings()
   const { units } = settings
@@ -87,6 +93,18 @@ function PrintForm({ label, onClose }: { label: PrintDialogProps['label']; onClo
     if (outcome === 'completed' || outcome === 'cancelled') printTasks.dismiss()
   }, [])
 
+  // Ends what the buttons have started. The form stays mounted while the dialog fades out.
+  const attempt = useRef<AbortController | null>(null)
+  useEffect(() => {
+    if (isOpen) return () => attempt.current?.abort()
+  }, [isOpen])
+  const startAttempt = () => {
+    attempt.current?.abort()
+    const controller = new AbortController()
+    attempt.current = controller
+    return controller.signal
+  }
+
   const driver = active?.driver ?? null
   const capabilities = driver?.capabilities ?? null
   const chosen = draft?.printerId === active?.printer.id ? draft : null
@@ -100,13 +118,15 @@ function PrintForm({ label, onClose }: { label: PrintDialogProps['label']; onClo
   }
 
   const printSystem = async (fitTo?: Roll) => {
+    const signal = startAttempt()
     setIsBusy(true)
     setError(null)
     try {
-      await printWithSystem(fitTo ? fitToRoll(document, fitTo) : document, copies)
-      onClose()
+      const source = fitTo ? fitToRoll(await prepareLabel(document), fitTo) : document
+      await printWithSystem(source, copies, signal)
+      if (!signal.aborted) onClose()
     } catch (cause) {
-      setError(cause)
+      if (!signal.aborted) setError(cause)
     } finally {
       setIsBusy(false)
     }
@@ -126,17 +146,20 @@ function PrintForm({ label, onClose }: { label: PrintDialogProps['label']; onClo
     }
     if (!view.driver) return
     const printer: SavedPrinter = { ...view.printer, density, speed }
+    const signal = startAttempt()
     setIsBusy(true)
     try {
       // First, so that a chooser still counts as opened by the click.
-      const connection = await connections.connect(view.printer)
+      const connection = await connections.connect(view.printer, { signal })
+      if (signal.aborted) return
       const loaded = getLoadedRoll(printer.roll, connection.status)
       if (!mayMismatch && !matchesRoll(document.label, loaded)) {
         setMismatch(loaded.roll)
         return
       }
     } catch (cause) {
-      if (!isPrintError(cause) || cause.code !== 'chooser-cancelled') setError(cause)
+      const isWanted = signal.aborted || (isPrintError(cause) && cause.code === 'chooser-cancelled')
+      if (!isWanted) setError(cause)
       return
     } finally {
       setIsBusy(false)
@@ -241,6 +264,8 @@ function PrintForm({ label, onClose }: { label: PrintDialogProps['label']; onClo
               scale={capabilities.density}
               value={density}
               onChange={(value) => change({ density: value })}
+              // Saved with the first print.
+              hint={active?.printer.density === null ? m.print_density_first() : undefined}
             />
           )}
           {capabilities && capabilities.speeds.length > 0 && speed && (
@@ -264,15 +289,10 @@ function PrintForm({ label, onClose }: { label: PrintDialogProps['label']; onClo
       <div className="flex max-h-1/3 shrink-0 flex-col gap-2 overflow-y-auto border-t px-4 py-3 empty:hidden md:px-6">
         {warning && (
           <InfoBox>
-            {warning.isTooWide
-              ? m.print_too_wide({
-                  size: formatLength(warning.sizeMm, units, getLocale()),
-                  max: formatLength(warning.maxMm, units, getLocale()),
-                })
-              : m.print_too_long({
-                  size: formatLength(warning.sizeMm, units, getLocale()),
-                  max: formatLength(warning.maxMm, units, getLocale()),
-                })}
+            {warning.text({
+              size: formatLength(warning.sizeMm, units, getLocale()),
+              max: formatLength(warning.maxMm, units, getLocale()),
+            })}
           </InfoBox>
         )}
         {active && !active.isSystem && !driver && (
@@ -318,14 +338,16 @@ interface PrintDraft {
   speed: PrintSpeed | null
 }
 
-/** Whether the printer is too small for a label, by its data sheet. */
+/** Whether the printer is too small for a label, by its data sheet or the experience of its owners. */
 function getSizeWarning(document: LabelDocument, { capabilities }: PrinterDriver) {
   const { acrossMm, alongMm } = getPrintSize(document.label, capabilities.rotation)
-  const { mediaWidthMm, mediaLengthMm } = capabilities
+  const { mediaWidthMm, mediaLengthMm, safeLengthMm = mediaLengthMm.max } = capabilities
   if (acrossMm > mediaWidthMm.max)
-    return { isTooWide: true, sizeMm: acrossMm, maxMm: mediaWidthMm.max }
+    return { text: m.print_too_wide, sizeMm: acrossMm, maxMm: mediaWidthMm.max }
   if (alongMm > mediaLengthMm.max)
-    return { isTooWide: false, sizeMm: alongMm, maxMm: mediaLengthMm.max }
+    return { text: m.print_too_long, sizeMm: alongMm, maxMm: mediaLengthMm.max }
+  if (alongMm > safeLengthMm)
+    return { text: m.print_long_unreliable, sizeMm: alongMm, maxMm: safeLengthMm }
   return null
 }
 

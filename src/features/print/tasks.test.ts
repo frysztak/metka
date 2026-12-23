@@ -39,6 +39,10 @@ const printer: SavedPrinter = {
   speed: null,
   headAlignment: null,
   offsetXMm: null,
+  ignoreStatus: false,
+  bleChunkSize: null,
+  bleChunkDelayMs: null,
+  copyDelayMs: null,
   isDefault: true,
   createdAt: 0,
   lastConnectedAt: null,
@@ -93,7 +97,36 @@ function setUp(options: VirtualPrinterOptions = {}) {
   return { transport, tasks, printed, failures, until, copies }
 }
 
+test('cancelling reaches the attempt to connect', async () => {
+  const tasks = new PrintTasks({
+    connect: (_, signal) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new PrintError('aborted', 'Aborted')))
+      }),
+    onPrinted: () => undefined,
+  })
+  const done = tasks.start(createSpec())
+  tasks.cancel()
+  await done
+  expect(tasks.getSnapshot()?.result).toEqual({ outcome: 'cancelled', error: null })
+})
+
 describe('print tasks', () => {
+  test('"do not ask again" ends the pause for this task, also when it is printed again', async () => {
+    const { tasks, until, transport } = setUp({ paperOut: true })
+    const done = tasks.start(createSpec({ copies: 2 }))
+    await until((task) => task?.job?.pauseReason === 'out-of-labels')
+    tasks.ignoreStatus()
+    await until(() => transport.pages.length === 1)
+    transport.simulateData(0x1a, 0x0f, 0x0c)
+    await until(() => transport.pages.length === 2)
+    transport.simulateData(0x1a, 0x0f, 0x0c)
+    await done
+    const task = tasks.getSnapshot()
+    expect(task?.result?.outcome).toBe('completed')
+    expect(task?.spec.printer.ignoreStatus).toBe(true)
+  })
+
   test('prints every copy and reports the label as printed once', async () => {
     const { tasks, printed, copies } = setUp()
     const done = tasks.start(createSpec())

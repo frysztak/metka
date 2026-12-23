@@ -58,11 +58,23 @@ function loadFrame(html: string): Promise<HTMLIFrameElement> {
 /**
  * Opens the browser's print dialog with the label, one page per copy. Resolves when the dialog is
  * closed or, in browsers that do not wait, open. Whether anything was printed cannot be found out.
+ * Rejects if `signal` is aborted before that.
  */
-export async function printWithSystem(source: LabelDocument, copies: number): Promise<void> {
+export async function printWithSystem(
+  source: LabelDocument,
+  copies: number,
+  signal?: AbortSignal,
+): Promise<void> {
   const isSerial = hasSerial(source)
   const pages: PrintPage[] = []
+  const revoke = () => {
+    for (const { src } of new Set(pages)) URL.revokeObjectURL(src)
+  }
   for (let copy = 0; copy < copies; copy++) {
+    if (signal?.aborted) {
+      revoke()
+      signal.throwIfAborted()
+    }
     const first = pages[0]
     if (first && !isSerial) {
       pages.push(first)
@@ -75,7 +87,11 @@ export async function printWithSystem(source: LabelDocument, copies: number): Pr
   const frame = await loadFrame(buildPrintDocument(pages))
   const cleanUp = () => {
     frame.remove()
-    for (const { src } of new Set(pages)) URL.revokeObjectURL(src)
+    revoke()
+  }
+  if (signal?.aborted) {
+    cleanUp()
+    signal.throwIfAborted()
   }
   const target = frame.contentWindow
   if (!target) {

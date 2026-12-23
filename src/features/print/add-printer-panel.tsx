@@ -7,7 +7,7 @@ import {
   PrinterIcon,
   UsbIcon,
 } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { BusyIcon } from './busy-icon'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -20,6 +20,7 @@ import {
   type PrinterDriver,
   requestBluetoothPrinter,
   requestUsbPrinter,
+  withAbort,
 } from '@/lib/printing'
 import { m } from '@/paraglide/messages'
 import { isSameDevice, type SavedPrinter } from './connections'
@@ -31,6 +32,34 @@ import { type PrinterView, usePrinters } from './use-printers'
 
 type Kind = DiscoveredPrinter['kind']
 type Tab = Kind | 'system'
+
+interface NewDevice {
+  device: DiscoveredPrinter
+  /** Another one although the server would recognise it as a saved printer. */
+  separate: boolean
+}
+
+/** What several USB printers of one kind may report: M220s all have this one (phomemo-tools issue 53). */
+const GENERIC_SERIALS = ['', '1234567890ABCDEF']
+
+const hasSharedIdentity = ({ usb }: DiscoveredPrinter) =>
+  usb !== null && GENERIC_SERIALS.includes(usb.serialNumber ?? '')
+
+/** The server takes a Bluetooth printer with this name for the same one, seen from another browser. */
+const hasSameName = (printer: SavedPrinter, device: DiscoveredPrinter) =>
+  device.kind === 'bluetooth' &&
+  printer.transport === 'bluetooth' &&
+  device.name !== '' &&
+  printer.deviceName === device.name
+
+async function connectKnown(
+  printer: SavedPrinter,
+  device: DiscoveredPrinter,
+  signal: AbortSignal,
+): Promise<SavedPrinter> {
+  await connections.connect(printer, { device, signal })
+  return printer
+}
 
 /** USB devices come and go; Bluetooth ones only after using the chooser. */
 function usePermittedPrinters() {
@@ -64,63 +93,156 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
   /** What is being connected: a device id, `choose`, `all`, `system` or `virtual`. */
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const [unidentified, setUnidentified] = useState<DiscoveredPrinter | null>(null)
+  const [unidentified, setUnidentified] = useState<NewDevice | null>(null)
+  /** Looks like a printer that is saved, but may be another one of the same kind. */
+  const [known, setKnown] = useState<{ device: DiscoveredPrinter; printer: SavedPrinter } | null>(
+    null,
+  )
+  const attempt = useRef<AbortController | null>(null)
+  useEffect(() => () => attempt.current?.abort(), [])
   const { printers } = usePrinters()
   const permitted = usePermittedPrinters()
   const kind = tab === 'system' ? null : tab
 
-  const run = async (key: string, action: () => Promise<SavedPrinter | null>) => {
+  const run = async (
+    key: string,
+    action: (signal: AbortSignal) => Promise<SavedPrinter | null>,
+  ) => {
+    const { signal } = (attempt.current = new AbortController())
     setBusy(key)
     setError(null)
     try {
-      const printer = await action()
+      const printer = await withAbort(action(signal), signal)
       if (printer) onAdded(printer)
     } catch (cause) {
       // Closing the chooser is a decision, not a problem.
-      if (!isPrintError(cause) || cause.code !== 'chooser-cancelled') setError(cause)
+      const isWanted = signal.aborted || (isPrintError(cause) && cause.code === 'chooser-cancelled')
+      if (!isWanted) setError(cause)
     } finally {
       setBusy(null)
     }
   }
 
-  const addDevice = async (device: DiscoveredPrinter): Promise<SavedPrinter | null> => {
-    const saved = printers.find(({ printer }) => isSameDevice(printer, device))
-    if (saved) {
-      await connections.connect(saved.printer, { device })
-      return saved.printer
-    }
+  const addNew = async ({ device, separate }: NewDevice, signal: AbortSignal) => {
     const [best] = device.matches
     if (!device.certain || !best) {
-      setUnidentified(device)
+      setUnidentified({ device, separate })
       return null
     }
-    return connections.add(device, { driver: best.driver })
+    return connections.add(device, { driver: best.driver }, { signal, separate })
+  }
+  const addDevice = async (
+    device: DiscoveredPrinter,
+    signal: AbortSignal,
+  ): Promise<SavedPrinter | null> => {
+    // Closed while the chooser was open.
+    if (signal.aborted) return null
+    const all = printers.map(({ printer }) => printer)
+    const same = all.find((printer) => isSameDevice(printer, device))
+    if (same && !hasSharedIdentity(device)) return connectKnown(same, device, signal)
+    const similar = same ?? all.find((printer) => hasSameName(printer, device))
+    if (similar) {
+      setKnown({ device, printer: similar })
+      return null
+    }
+    return addNew({ device, separate: false }, signal)
   }
   const choose = (acceptAll: boolean) =>
-    run(acceptAll ? 'all' : 'choose', async () =>
+    run(acceptAll ? 'all' : 'choose', async (signal) =>
       addDevice(
         await (tab === 'usb'
           ? requestUsbPrinter(driverRegistry)
           : requestBluetoothPrinter(driverRegistry, { acceptAll })),
+        signal,
       ),
     )
   const addModel = (model: { driver: PrinterDriver; config?: DriverConfig }) => {
-    if (unidentified) void run('model', () => connections.add(unidentified, model))
+    if (!unidentified) return
+    const { device, separate } = unidentified
+    void run('model', (signal) => connections.add(device, model, { signal, separate }))
   }
 
   const errorText = error ? getErrorText(error, kind) : null
+  const cancelRow = busy !== null && busy !== 'system' && busy !== 'virtual' && (
+    <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
+      <output>{m.printers_state_connecting()}</output>
+      <Button
+        variant="outline"
+        size="sm"
+        className="px-3 max-md:h-10"
+        onClick={() => attempt.current?.abort()}
+      >
+        {m.printers_connect_cancel()}
+      </Button>
+    </div>
+  )
   if (unidentified) {
     return (
-      <ModelPicker
-        device={unidentified}
-        isBusy={busy !== null}
-        error={errorText}
-        onBack={() => {
-          setUnidentified(null)
-          setError(null)
-        }}
-        onSubmit={addModel}
-      />
+      <div className="flex flex-col gap-4">
+        <ModelPicker
+          device={unidentified.device}
+          isBusy={busy !== null}
+          error={errorText}
+          onBack={() => {
+            setUnidentified(null)
+            setError(null)
+          }}
+          onSubmit={addModel}
+        />
+        {cancelRow}
+      </div>
+    )
+  }
+  if (known) {
+    const { device, printer } = known
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <h3 className="text-[15px] font-semibold">{m.printers_known_title()}</h3>
+          <p className="text-[13px] leading-normal text-muted-foreground">
+            {m.printers_known_body({
+              device: device.name || m.printers_model_unnamed(),
+              name: printer.name,
+            })}
+          </p>
+        </div>
+        {errorText && <InfoBox isError>{errorText}</InfoBox>}
+        <div className="flex gap-2 max-md:flex-col-reverse">
+          <Button
+            variant="ghost"
+            className="max-md:h-11 md:-ml-2.5"
+            disabled={busy !== null}
+            onClick={() => {
+              setKnown(null)
+              setError(null)
+            }}
+          >
+            {m.printers_back()}
+          </Button>
+          <Button
+            variant="outline"
+            className="max-md:h-11 md:ml-auto"
+            disabled={busy !== null}
+            onClick={() =>
+              void run('separate', async (signal) => {
+                const added = await addNew({ device, separate: true }, signal)
+                if (!added) setKnown(null)
+                return added
+              })
+            }
+          >
+            {m.printers_add_separate()}
+          </Button>
+          <Button
+            className="max-md:h-11"
+            disabled={busy !== null}
+            onClick={() => void run('same', (signal) => connectKnown(printer, device, signal))}
+          >
+            {m.printers_known_same()}
+          </Button>
+        </div>
+        {cancelRow}
+      </div>
     )
   }
 
@@ -160,12 +282,14 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
               onChoose={() => void choose(false)}
               onChooseAll={() => void choose(true)}
               onConnect={(printer) =>
-                void run(printer.id, async () => {
-                  await connections.connect(printer)
+                void run(printer.id, async (signal) => {
+                  await connections.connect(printer, { signal })
                   return printer
                 })
               }
-              onConnectDevice={(device) => void run(device.id, () => addDevice(device))}
+              onConnectDevice={(device) =>
+                void run(device.id, (signal) => addDevice(device, signal))
+              }
             />
           </TabsContent>
         ))}
@@ -189,6 +313,7 @@ export function AddPrinterPanel({ onAdded }: { onAdded: (printer: SavedPrinter) 
         </TabsContent>
       </Tabs>
 
+      {cancelRow}
       {errorText && <InfoBox isError>{errorText}</InfoBox>}
       {tab !== 'system' && (
         <InfoBox>

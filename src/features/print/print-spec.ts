@@ -71,6 +71,7 @@ export function createTestSpec(
     roll: printer.roll,
     render: async () => renderTestLabel(driver, printer.roll),
     isSerial: false,
+    isTest: true,
     fitTo: null,
   }
 }

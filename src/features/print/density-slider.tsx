@@ -11,8 +11,9 @@ export function DensitySlider(props: {
   onChange: (value: number) => void
   /** When the user lets go. */
   onCommit?: (value: number) => void
+  hint?: string
 }) {
-  const { scale, value, onChange, onCommit } = props
+  const { scale, value, onChange, onCommit, hint } = props
   const id = useId()
   return (
     <div className="flex flex-col gap-2.5">
@@ -38,6 +39,7 @@ export function DensitySlider(props: {
         <span>{m.print_density_lighter()}</span>
         <span>{m.print_density_darker()}</span>
       </div>
+      {hint && <p className="text-[13px] leading-normal text-muted-foreground">{hint}</p>}
     </div>
   )
 }

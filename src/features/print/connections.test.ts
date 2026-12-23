@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  createBitmap,
   createDefaultRegistry,
   type DiscoveredPrinter,
   phomemoM220,
@@ -27,6 +28,10 @@ function createServer() {
       speed: null,
       headAlignment: null,
       offsetXMm: null,
+      ignoreStatus: false,
+      bleChunkSize: null,
+      bleChunkDelayMs: null,
+      copyDelayMs: null,
       isDefault: rows.length === 0,
       createdAt: 0,
       lastConnectedAt: 1,
@@ -65,7 +70,30 @@ function createDevice(id: string, name = 'Q199E1234567') {
   return { device, transports }
 }
 
-function setUp() {
+/** Never answers, but gives up when told to, like the Bluetooth one. */
+class SilentTransport extends VirtualTransport {
+  answers = false
+  attempts = 0
+
+  protected override async open(): Promise<void> {
+    this.attempts++
+    if (this.answers) return super.open()
+    const { signal } = this.link
+    return new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(new PrintError('aborted', 'Closed')))
+      this.giveUp = () => reject(new PrintError('aborted', 'Given up'))
+    })
+  }
+
+  giveUp = () => {}
+
+  override async connect(options: { signal?: AbortSignal } = {}): Promise<void> {
+    options.signal?.addEventListener('abort', () => this.giveUp())
+    return super.connect(options)
+  }
+}
+
+function setUp(connectTimeoutMs?: number) {
   const server = createServer()
   const permitted: DiscoveredPrinter[] = []
   const choices: (DiscoveredPrinter | PrintError)[] = []
@@ -73,6 +101,7 @@ function setUp() {
   const connections = new PrinterConnections({
     registry: createDefaultRegistry(),
     save: server.save,
+    connectTimeoutMs,
     listPermitted: async () => permitted,
     request: async (kind, options) => {
       requests.push([kind, options])
@@ -218,4 +247,134 @@ describe('printer connections', () => {
       code: 'no-compatible-interface',
     })
   })
+})
+
+async function setUpSilent(connectTimeoutMs?: number) {
+  const setup = setUp(connectTimeoutMs)
+  const transport = new SilentTransport()
+  const device = { ...createDevice('ble-1').device, createTransport: () => transport }
+  setup.permitted.push(device)
+  const printer = await setup.save({
+    driverId: 'phomemo-m220',
+    transport: 'bluetooth',
+    name: 'A',
+    bluetoothId: 'ble-1',
+  })
+  return { ...setup, transport, device, printer }
+}
+
+describe('connecting to a printer that does not answer', () => {
+  test('gives up after a while', async () => {
+    const { connections, printer, linkOf, device } = await setUpSilent(40)
+    await expect(connections.connect(printer)).rejects.toMatchObject({ code: 'connect-failed' })
+    expect(linkOf(printer.id)).toMatchObject({
+      state: 'disconnected',
+      error: { code: 'connect-failed' },
+    })
+    await expect(connections.add(device, { driver: phomemoM220 })).rejects.toMatchObject({
+      code: 'connect-failed',
+    })
+  })
+
+  test('can be cancelled, without an error', async () => {
+    const { connections, printer, linkOf } = await setUpSilent()
+    const connecting = connections.connect(printer)
+    await Bun.sleep(5)
+    expect(linkOf(printer.id)?.state).toBe('connecting')
+    connections.cancelConnect(printer.id)
+    await expect(connecting).rejects.toMatchObject({ code: 'aborted' })
+    expect(linkOf(printer.id) ?? { state: 'disconnected', error: null }).toMatchObject({
+      state: 'disconnected',
+      error: null,
+    })
+  })
+
+  test('one of two callers gives up: the attempt goes on for the other one', async () => {
+    const { connections, printer, transport } = await setUpSilent()
+    const [first, second] = [new AbortController(), new AbortController()]
+    const a = connections.connect(printer, { signal: first.signal })
+    const b = connections.connect(printer, { signal: second.signal })
+    await Bun.sleep(5)
+    first.abort()
+    await expect(a).rejects.toMatchObject({ code: 'aborted' })
+    await Bun.sleep(5)
+    expect(transport.state).toBe('connecting')
+    second.abort()
+    await expect(b).rejects.toMatchObject({ code: 'aborted' })
+    await Bun.sleep(5)
+    expect(transport.state).toBe('disconnected')
+  })
+
+  test('a new click after giving up starts anew', async () => {
+    const { connections, printer, transport } = await setUpSilent()
+    const controller = new AbortController()
+    const first = connections.connect(printer, controller)
+    await Bun.sleep(5)
+    controller.abort()
+    transport.answers = true
+    await connections.connect(printer)
+    await expect(first).rejects.toMatchObject({ code: 'aborted' })
+    expect([transport.state, transport.attempts]).toEqual(['connected', 2])
+  })
+
+  test('a click does not share the fate of the silent attempt at the start', async () => {
+    const { connections, printer, transport, linkOf } = await setUpSilent()
+    const silent = connections.connect(printer, { silent: true })
+    const outcome = silent.catch((error: unknown) => error)
+    await Bun.sleep(5)
+    transport.answers = true
+    const connection = await connections.connect(printer)
+    expect(await outcome).toMatchObject({ code: 'aborted' })
+    expect(connection.getSnapshot().state).toBe('connected')
+    expect(connections.getSnapshot().selectedId).toBe(printer.id)
+    expect(linkOf(printer.id)?.error).toBeNull()
+  })
+
+  test('a click may open the chooser although a silent attempt is still looking', async () => {
+    const { connections, printer, permitted, choices, requests } = await setUpSilent()
+    permitted.length = 0
+    const silent = connections.connect(printer, { silent: true })
+    choices.push(createDevice('ble-1').device)
+    await connections.connect(printer)
+    await expect(silent).rejects.toMatchObject({ code: 'aborted' })
+    expect(requests).toHaveLength(1)
+  })
+
+  test('a device the user has just chosen wins over a running attempt', async () => {
+    const { connections, printer, transport } = await setUpSilent()
+    const running = connections.connect(printer)
+    await Bun.sleep(5)
+    const { device, transports } = createDevice('ble-2')
+    const [connection] = await Promise.all([
+      connections.connect(printer, { device }),
+      expect(running).rejects.toMatchObject({ code: 'aborted' }),
+    ])
+    expect(connection.transport).toBe(transports[0] as never)
+    expect(transport.state).toBe('disconnected')
+  })
+})
+
+test('a changed model does not cut off the label that is being printed', async () => {
+  const { connections } = setUp()
+  const { device, transports } = createDevice('ble-1')
+  const printer = await connections.add(device, { driver: phomemoM220 })
+  const connection = await connections.connect(printer)
+  const job = connection.print({ bitmap: createBitmap(100, 100) })
+  const changed = { ...printer, driverId: 'phomemo-m110' }
+  await connections.applyModel(changed)
+  expect((await job.done).outcome).toBe('completed')
+  expect(transports).toHaveLength(1)
+  expect((await connections.connect(changed)).driver.id).toBe('phomemo-m110')
+})
+
+test('the pacing set for a printer applies to an open connection', async () => {
+  const { connections } = setUp()
+  const { device } = createDevice('ble-1')
+  const printer = await connections.add(device, { driver: phomemoM220 })
+  const { transport } = await connections.connect({ ...printer, bleChunkDelayMs: 40 })
+  expect(transport.estimateTransferMs(1024 * 10)).toBe(400)
+  await connections.connect({ ...printer, bleChunkDelayMs: 40, bleChunkSize: 512 })
+  expect(transport.estimateTransferMs(1024 * 10)).toBe(800)
+  await connections.connect(printer)
+  expect(transport.estimateTransferMs(1024 * 10)).toBe(0)
 })

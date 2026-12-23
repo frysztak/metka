@@ -1,4 +1,4 @@
-import { Trash2Icon, XIcon } from 'lucide-react'
+import { ChevronDownIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { SegmentedControl } from '@/components/segmented-control'
@@ -23,7 +23,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { formatLength, LIMITS, parseLength, toDisplayUnit, formatNumber } from '@/lib/label'
 import { getMediaTypeName } from '@/lib/label/names'
-import { dotsToMm, type HeadAlignment, type PrinterDriver } from '@/lib/printing'
+import { dotsToMm, type HeadAlignment, type PrinterDriver, TUNING_LIMITS } from '@/lib/printing'
 import { useSettings } from '@/lib/use-settings'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
@@ -61,6 +61,7 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
   const task = usePrintTask()
   const [isRemoving, setIsRemoving] = useState(false)
   const capabilities = driver?.capabilities ?? null
+  const isPrinting = task?.result === null && task.spec.printer.id === printer.id
   const save = (changes: Parameters<typeof saveSettings>[1]) => void saveSettings(printer, changes)
 
   const remove = async () => {
@@ -95,7 +96,7 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
         </FormRow>
 
         {(printer.transport === 'bluetooth' || printer.transport === 'usb') && (
-          <ModelField id={`${id}-model`} printer={printer} driver={driver} />
+          <ModelField id={`${id}-model`} printer={printer} driver={driver} isLocked={isPrinting} />
         )}
 
         <FormRow
@@ -123,7 +124,14 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
           </FormRow>
         )}
 
-        {capabilities?.density && <DensityField printer={printer} scale={capabilities.density} />}
+        {capabilities?.density && (
+          // The value starts anew with another model.
+          <DensityField
+            key={`density-${printer.driverId}`}
+            printer={printer}
+            scale={capabilities.density}
+          />
+        )}
 
         {capabilities && capabilities.speeds.length > 0 && (
           <div className="flex flex-col gap-1.5">
@@ -139,6 +147,7 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
 
         {driver && (
           <PositionFields
+            key={`position-${printer.driverId}`}
             view={view}
             driver={driver}
             roll={loaded.roll}
@@ -149,7 +158,7 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
         <div className="flex items-center justify-between gap-4">
           <Label htmlFor={`${id}-default`} className="flex flex-col items-start gap-0.5">
             <span className="text-[13px] font-medium">{m.printers_use_as_default()}</span>
-            <span className="text-[13px] font-normal text-muted-foreground">
+            <span className="text-[13px] leading-normal font-normal text-muted-foreground">
               {m.printers_default_hint()}
             </span>
           </Label>
@@ -164,6 +173,8 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
           />
         </div>
         {isSystem && <InfoBox>{m.printers_system_hint()}</InfoBox>}
+        {driver && <AdvancedFields printer={printer} driver={driver} />}
+        {isPrinting && <InfoBox>{m.printers_locked()}</InfoBox>}
       </div>
 
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-4 sm:px-6">
@@ -176,7 +187,7 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
               <Button variant="outline" onClick={() => setIsRemoving(false)}>
                 {m.print_cancel()}
               </Button>
-              <Button variant="destructive" onClick={() => void remove()}>
+              <Button variant="destructive" disabled={isPrinting} onClick={() => void remove()}>
                 {m.printers_remove()}
               </Button>
             </div>
@@ -186,6 +197,7 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
             <Button
               variant="ghost"
               className="-ml-2.5 text-destructive hover:text-destructive"
+              disabled={isPrinting}
               onClick={() => setIsRemoving(true)}
             >
               <Trash2Icon strokeWidth={1.75} />
@@ -235,8 +247,14 @@ function NameInput({ id, printer }: { id: string; printer: SavedPrinter }) {
   )
 }
 
-function ModelField(props: { id: string; printer: SavedPrinter; driver: PrinterDriver | null }) {
-  const { id, printer, driver } = props
+function ModelField(props: {
+  id: string
+  printer: SavedPrinter
+  driver: PrinterDriver | null
+  /** Changing the model closes the connection. */
+  isLocked: boolean
+}) {
+  const { id, printer, driver, isLocked } = props
   const kind = printer.transport === 'usb' ? 'usb' : 'bluetooth'
   const change = (driverId: string | null) => {
     if (!driverId || driverId === printer.driverId) return
@@ -257,7 +275,7 @@ function ModelField(props: { id: string; printer: SavedPrinter; driver: PrinterD
         htmlFor={id}
         hint={driver ? getVerificationText(driver.verification) : m.printers_model_missing()}
       >
-        <Select value={driver?.id ?? null} onValueChange={change}>
+        <Select value={driver?.id ?? null} disabled={isLocked} onValueChange={change}>
           <SelectTrigger id={id} className="w-full px-3 max-md:h-11!">
             <span className="min-w-0 flex-1 truncate text-left">
               {driver?.name ?? m.printers_model_choose()}
@@ -280,6 +298,7 @@ function ModelField(props: { id: string; printer: SavedPrinter; driver: PrinterD
       {driver?.configure && (
         <DriverConfigFields
           value={printer.driverConfig ?? {}}
+          isDisabled={isLocked}
           onChange={(driverConfig) => void saveSettings(printer, { driverConfig })}
         />
       )}
@@ -299,7 +318,118 @@ function DensityField(props: {
       value={value}
       onChange={setValue}
       onCommit={(density) => void saveSettings(printer, { density })}
+      hint={m.printers_density_hint()}
     />
+  )
+}
+
+/** For printers that do not quite behave as the driver expects. */
+function AdvancedFields({ printer, driver }: { printer: SavedPrinter; driver: PrinterDriver }) {
+  const id = useId()
+  const { reports } = driver.capabilities
+  const ble = printer.transport === 'bluetooth' ? driver.ble : null
+  return (
+    <details className="group rounded-xl border">
+      <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-4 py-3 text-[13px] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        {m.printers_advanced()}
+        <ChevronDownIcon
+          className="size-4 text-muted-foreground group-open:rotate-180"
+          strokeWidth={1.75}
+          aria-hidden
+        />
+      </summary>
+      <div className="flex flex-col gap-4 px-4 pb-4">
+        {(reports.cover || reports.paper) && (
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor={`${id}-status`} className="flex flex-col items-start gap-0.5">
+              <span className="text-[13px] leading-normal font-medium">
+                {m.printers_ignore_status()}
+              </span>
+              <span className="text-[13px] leading-normal font-normal text-muted-foreground">
+                {m.printers_ignore_status_hint()}
+              </span>
+            </Label>
+            <Switch
+              id={`${id}-status`}
+              checked={printer.ignoreStatus}
+              onCheckedChange={(ignoreStatus) => void saveSettings(printer, { ignoreStatus })}
+            />
+          </div>
+        )}
+        {ble && (
+          <div className="flex flex-col gap-1.5">
+            <div className="grid grid-cols-2 items-end gap-3">
+              <NumberField
+                label={m.printers_chunk_size()}
+                value={printer.bleChunkSize}
+                fallback={ble.chunkSize}
+                limits={TUNING_LIMITS.chunkSize}
+                onChange={(bleChunkSize) => void saveSettings(printer, { bleChunkSize })}
+              />
+              <NumberField
+                label={m.printers_chunk_delay()}
+                value={printer.bleChunkDelayMs}
+                fallback={ble.chunkDelayMs}
+                limits={TUNING_LIMITS.chunkDelayMs}
+                onChange={(bleChunkDelayMs) => void saveSettings(printer, { bleChunkDelayMs })}
+              />
+            </div>
+            <p className="text-[13px] leading-normal text-muted-foreground">
+              {m.printers_chunk_hint()}
+            </p>
+          </div>
+        )}
+        <div className="flex flex-col gap-1.5">
+          <NumberField
+            label={m.printers_copy_delay()}
+            value={printer.copyDelayMs}
+            fallback={driver.copyDelayMs ?? 0}
+            limits={TUNING_LIMITS.copyDelayMs}
+            onChange={(copyDelayMs) => void saveSettings(printer, { copyDelayMs })}
+          />
+          <p className="text-[13px] leading-normal text-muted-foreground">
+            {m.printers_copy_delay_hint()}
+          </p>
+        </div>
+      </div>
+    </details>
+  )
+}
+
+/** A whole number; empty means the driver's value. */
+function NumberField(props: {
+  label: string
+  value: number | null
+  fallback: number
+  limits: { min: number; max: number }
+  onChange: (value: number | null) => void
+}) {
+  const { label, value, fallback, limits, onChange } = props
+  const id = useId()
+  const [text, setText] = useState(value === null ? '' : String(value))
+  const commit = () => {
+    const next =
+      text === '' ? null : Math.min(limits.max, Math.max(limits.min, Number.parseInt(text, 10)))
+    setText(next === null ? '' : String(next))
+    if (next !== value) onChange(next)
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id} className="text-[13px] font-medium">
+        {label}
+      </Label>
+      <Input
+        id={id}
+        inputMode="numeric"
+        autoComplete="off"
+        value={text}
+        placeholder={m.printers_number_default({ value: fallback })}
+        className="max-md:h-11"
+        onChange={(event) => setText(event.target.value.replaceAll(/\D/g, '').slice(0, 5))}
+        onBlur={commit}
+        onKeyDown={(event) => event.key === 'Enter' && commit()}
+      />
+    </div>
   )
 }
 
