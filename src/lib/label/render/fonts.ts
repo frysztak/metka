@@ -12,8 +12,10 @@ export interface LabelFont {
   name: string
   /** CSS family. */
   family: string
-  category: 'sans' | 'serif' | 'mono' | 'handwritten'
+  category: 'sans' | 'serif' | 'mono' | 'handwritten' | 'display'
   generic: 'sans-serif' | 'serif' | 'monospace' | 'cursive'
+  /** Whether `fontWeight` makes a difference. */
+  hasWeights: boolean
 }
 
 const fonts: Record<FontId, LabelFont> = {
@@ -23,6 +25,7 @@ const fonts: Record<FontId, LabelFont> = {
     family: 'Geist Variable',
     category: 'sans',
     generic: 'sans-serif',
+    hasWeights: true,
   },
   'geist-mono': {
     id: 'geist-mono',
@@ -30,6 +33,7 @@ const fonts: Record<FontId, LabelFont> = {
     family: 'Geist Mono Variable',
     category: 'mono',
     generic: 'monospace',
+    hasWeights: true,
   },
   'source-serif': {
     id: 'source-serif',
@@ -37,6 +41,7 @@ const fonts: Record<FontId, LabelFont> = {
     family: 'Source Serif 4 Variable',
     category: 'serif',
     generic: 'serif',
+    hasWeights: true,
   },
   'roboto-condensed': {
     id: 'roboto-condensed',
@@ -44,6 +49,7 @@ const fonts: Record<FontId, LabelFont> = {
     family: 'Roboto Condensed Variable',
     category: 'sans',
     generic: 'sans-serif',
+    hasWeights: true,
   },
   nunito: {
     id: 'nunito',
@@ -51,6 +57,7 @@ const fonts: Record<FontId, LabelFont> = {
     family: 'Nunito Variable',
     category: 'sans',
     generic: 'sans-serif',
+    hasWeights: true,
   },
   caveat: {
     id: 'caveat',
@@ -58,6 +65,143 @@ const fonts: Record<FontId, LabelFont> = {
     family: 'Caveat Variable',
     category: 'handwritten',
     generic: 'cursive',
+    hasWeights: true,
+  },
+  'baloo-2': {
+    id: 'baloo-2',
+    name: 'Baloo 2',
+    family: 'Baloo 2 Variable',
+    category: 'sans',
+    generic: 'sans-serif',
+    hasWeights: true,
+  },
+  'cherry-bomb-one': {
+    id: 'cherry-bomb-one',
+    name: 'Cherry Bomb One',
+    family: 'Cherry Bomb One',
+    category: 'display',
+    generic: 'sans-serif',
+    hasWeights: false,
+  },
+  bangers: {
+    id: 'bangers',
+    name: 'Bangers',
+    family: 'Bangers',
+    category: 'display',
+    generic: 'sans-serif',
+    hasWeights: false,
+  },
+  'amatic-sc': {
+    id: 'amatic-sc',
+    name: 'Amatic SC',
+    family: 'Amatic SC',
+    category: 'handwritten',
+    generic: 'cursive',
+    hasWeights: false,
+  },
+  pacifico: {
+    id: 'pacifico',
+    name: 'Pacifico',
+    family: 'Pacifico',
+    category: 'handwritten',
+    generic: 'cursive',
+    hasWeights: false,
+  },
+  'dancing-script': {
+    id: 'dancing-script',
+    name: 'Dancing Script',
+    family: 'Dancing Script Variable',
+    category: 'handwritten',
+    generic: 'cursive',
+    hasWeights: true,
+  },
+  shrikhand: {
+    id: 'shrikhand',
+    name: 'Shrikhand',
+    family: 'Shrikhand',
+    category: 'display',
+    generic: 'serif',
+    hasWeights: false,
+  },
+  'abril-fatface': {
+    id: 'abril-fatface',
+    name: 'Abril Fatface',
+    family: 'Abril Fatface',
+    category: 'serif',
+    generic: 'serif',
+    hasWeights: false,
+  },
+  limelight: {
+    id: 'limelight',
+    name: 'Limelight',
+    family: 'Limelight',
+    category: 'display',
+    generic: 'serif',
+    hasWeights: false,
+  },
+  sancreek: {
+    id: 'sancreek',
+    name: 'Sancreek',
+    family: 'Sancreek',
+    category: 'display',
+    generic: 'serif',
+    hasWeights: false,
+  },
+  'grenze-gotisch': {
+    id: 'grenze-gotisch',
+    name: 'Grenze Gotisch',
+    family: 'Grenze Gotisch Variable',
+    category: 'display',
+    generic: 'serif',
+    hasWeights: true,
+  },
+  'big-shoulders-stencil': {
+    id: 'big-shoulders-stencil',
+    name: 'Big Shoulders Stencil',
+    family: 'Big Shoulders Stencil Variable',
+    category: 'display',
+    generic: 'sans-serif',
+    hasWeights: true,
+  },
+  'cutive-mono': {
+    id: 'cutive-mono',
+    name: 'Cutive Mono',
+    family: 'Cutive Mono',
+    category: 'mono',
+    generic: 'monospace',
+    hasWeights: false,
+  },
+  'press-start-2p': {
+    id: 'press-start-2p',
+    name: 'Press Start 2P',
+    family: 'Press Start 2P',
+    category: 'display',
+    generic: 'monospace',
+    hasWeights: false,
+  },
+  audiowide: {
+    id: 'audiowide',
+    name: 'Audiowide',
+    family: 'Audiowide',
+    category: 'display',
+    generic: 'sans-serif',
+    hasWeights: false,
+  },
+  'bungee-shade': {
+    id: 'bungee-shade',
+    name: 'Bungee Shade',
+    family: 'Bungee Shade',
+    category: 'display',
+    generic: 'sans-serif',
+    hasWeights: false,
+  },
+  nosifer: {
+    id: 'nosifer',
+    name: 'Nosifer',
+    family: 'Nosifer',
+    category: 'display',
+    generic: 'sans-serif',
+    hasWeights: false,
   },
 }
 

@@ -13,11 +13,12 @@ import {
   resizeToPoint,
   roundMm,
 } from './geometry'
-import { clampElement, clampLabel, clampTo } from './limits'
+import { clampBorder, clampElement, clampLabel, clampTo } from './limits'
 import {
   type ElementOf,
   type ElementType,
   isTextLike,
+  type LabelBorder,
   type LabelDefinition,
   type LabelDocument,
   type LabelElement,
@@ -36,7 +37,12 @@ export function createDocument(
   size: Parameters<typeof createLabelDefinition>[0],
   elements: LabelElement[] = [],
 ): LabelDocument {
-  return { schemaVersion: SCHEMA_VERSION, label: createLabelDefinition(size), elements }
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    label: createLabelDefinition(size),
+    border: null,
+    elements,
+  }
 }
 
 const base = { name: '', x: 0, y: 0, rotation: 0, locked: false, hidden: false } as const
@@ -201,10 +207,15 @@ export function isSameElement(a: LabelElement, b: LabelElement): boolean {
   return isShallowEqual(a, b)
 }
 
+function isSameBorder(a: LabelBorder | null, b: LabelBorder | null): boolean {
+  return a === b || (a !== null && b !== null && isShallowEqual(a, b))
+}
+
 export function isSameDocument(a: LabelDocument, b: LabelDocument): boolean {
   if (a === b) return true
   return (
     isShallowEqual(a.label, b.label) &&
+    isSameBorder(a.border, b.border) &&
     a.elements.length === b.elements.length &&
     a.elements.every((element, index) => {
       const other = b.elements[index]
@@ -505,6 +516,12 @@ export function setLabel(
     return {
       ...document,
       label,
+      border:
+        document.border &&
+        clampBorder({
+          offset: roundMm(document.border.offset * scale),
+          thickness: roundMm(document.border.thickness * scale),
+        }),
       elements: document.elements.map((element) => scaleElement(element, scale, from, to)),
     }
   }
@@ -516,6 +533,15 @@ export function setLabel(
       return { ...element, x: roundMm(element.x + delta.x), y: roundMm(element.y + delta.y) }
     }),
   }
+}
+
+/** A thin line within the safe margin, so that it does not touch what is already on the label. */
+export function createBorder(label: LabelDefinition): LabelBorder {
+  return { offset: roundMm(label.safeMargin / 2), thickness: 0.3 }
+}
+
+export function setBorder(document: LabelDocument, border: LabelBorder | null): LabelDocument {
+  return { ...document, border }
 }
 
 export function setOrientation(document: LabelDocument, orientation: Orientation): LabelDocument {

@@ -17,7 +17,7 @@ import type {
   TextLikeElement,
 } from '../schema'
 import { pixelsPerMm, pointsToMm } from '../units'
-import type { Size } from '../size'
+import { getCanvasSize, type Size } from '../size'
 import { layoutText, splitGraphemes, type TextMeasurer, type TextStyle } from './text-layout'
 
 export type Ink = 'black' | 'white'
@@ -60,6 +60,7 @@ export type SceneItem =
   | ({ kind: 'code' } & CodeShape)
   | { kind: 'image'; image: ImageElement }
 
+export type ShapeItem = Extract<SceneItem, { kind: 'rect' | 'ellipse' }>
 export type TextItem = Extract<SceneItem, { kind: 'text' }>
 
 /** Dark rectangles on a grid of whole printer dots. */
@@ -335,7 +336,33 @@ function getItemsSafely(element: LabelElement, options: SceneOptions): SceneItem
   }
 }
 
-/** Visible elements, bottom to top. */
+/**
+ * The line around the label, relative to the label. It lies below the elements. `null` without a
+ * border, or if the offset leaves no room for it.
+ */
+export function getBorderItem(document: LabelDocument): ShapeItem | null {
+  const { border, label } = document
+  if (!border) return null
+  const { offset, thickness } = border
+  const canvas = getCanvasSize(label)
+  const width = canvas.width - 2 * offset
+  const height = canvas.height - 2 * offset
+  if (width <= 0 || height <= 0) return null
+  const outerRadius = Math.min(label.cornerRadius, canvas.width / 2, canvas.height / 2)
+  return {
+    kind: label.shape === 'round' ? 'ellipse' : 'rect',
+    x: offset,
+    y: offset,
+    width,
+    height,
+    // Parallel to the edge of the label.
+    radius: label.shape === 'round' ? 0 : Math.max(0, outerRadius - offset),
+    fill: null,
+    stroke: { color: 'black', width: thickness },
+  }
+}
+
+/** Visible elements, bottom to top. The border is separate, see `getBorderItem`. */
 export function buildScene(document: LabelDocument, options: SceneOptions): SceneElement[] {
   return document.elements
     .filter((element) => !element.hidden && !options.excludedIds?.includes(element.id))

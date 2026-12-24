@@ -13,8 +13,9 @@ export class DocumentError extends Error {
 }
 
 /** `migrations[n]` turns a document of schema version n into version n + 1. */
-const migrations: Record<number, (document: Record<string, unknown>) => Record<string, unknown>> =
-  {}
+const migrations: Record<number, (document: Record<string, unknown>) => Record<string, unknown>> = {
+  1: (document) => ({ ...document, border: null }),
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

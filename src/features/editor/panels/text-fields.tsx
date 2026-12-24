@@ -79,6 +79,10 @@ const getWeightOptions = () =>
     render: <span style={{ fontWeight: weight }}>{getFontWeightName(weight)}</span>,
   }))
 
+/** Whether the weight makes a difference for any of the elements. */
+const haveWeights = (elements: readonly TextLikeElement[]) =>
+  elements.some((element) => getFont(element.fontFamily).hasWeights)
+
 const toWeight = (value: string): FontWeight =>
   fontWeights.find((weight) => String(weight) === value) ?? 400
 
@@ -109,6 +113,7 @@ export function FontFields({ elements }: TextProps) {
           label={m.editor_font_weight()}
           value={weight === undefined ? undefined : String(weight)}
           options={getWeightOptions()}
+          disabled={!haveWeights(elements)}
           onChange={(value) => patch({ fontWeight: toWeight(value) })}
         />
       </div>
@@ -236,7 +241,10 @@ export function CompactTextFields({ elements }: TextProps) {
           options={getFontOptions().map((option) => ({
             ...option,
             label:
-              option.value === family && weight !== undefined && weight !== 400
+              option.value === family &&
+              getFont(family).hasWeights &&
+              weight !== undefined &&
+              weight !== 400
                 ? `${getFont(family).name} ${getFontWeightName(weight)}`
                 : option.label,
           }))}
@@ -247,6 +255,7 @@ export function CompactTextFields({ elements }: TextProps) {
           variant="outline"
           aria-label={m.font_weight_bold()}
           aria-pressed={isBold}
+          disabled={!haveWeights(elements)}
           className="size-11 rounded-lg text-[15px] font-bold shadow-none aria-pressed:bg-primary dark:aria-pressed:bg-primary aria-pressed:text-primary-foreground"
           onClick={() => patch({ fontWeight: isBold ? 400 : 700 })}
         >

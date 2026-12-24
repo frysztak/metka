@@ -4,10 +4,10 @@
  */
 import type { ContentContext } from '../content'
 import { type Box, getBounds, type Rect, rotateVector } from '../geometry'
-import type { LabelDocument, LabelElement, Symbology } from '../schema'
-import { getCanvasSize } from '../size'
+import type { LabelDocument, Symbology } from '../schema'
+import { getCanvasSize, type Size } from '../size'
 import { MM_PER_INCH } from '../units'
-import { buildScene, type SceneElement, type SceneItem } from './scene'
+import { buildScene, getBorderItem, type SceneElement, type SceneItem } from './scene'
 import type { TextMeasurer } from './text-layout'
 
 /** Modules on each side, from the standards. For EAN and UPC the smaller side, as they differ. */
@@ -42,7 +42,7 @@ function toLabelBounds(box: Box, { x, y, width, height }: Rect): Rect {
 }
 
 /** Where an item prints black, roughly. White items and the inside of outlines are clear. */
-function getInk(item: SceneItem, element: LabelElement, measurer: TextMeasurer): Rect[] {
+function getInk(item: SceneItem, element: Size, measurer: TextMeasurer): Rect[] {
   switch (item.kind) {
     case 'text': {
       if (item.color === 'white') return []
@@ -125,6 +125,9 @@ export function findCrowdedCodes(
       getInk(item, element, measurer).map((rect) => toLabelBounds(element, toMm(item, rect, dot))),
     ),
   )
+  const border = getBorderItem(document)
+  // Its coordinates are those of the label already.
+  const borderInk = border ? getInk(border, canvas, measurer) : []
   scene.forEach((candidate, index) => {
     const zone = getQuietZone(candidate, dpi)
     if (!zone) return
@@ -133,9 +136,9 @@ export function findCrowdedCodes(
       zone.y < 0 ||
       zone.x + zone.width > canvas.width ||
       zone.y + zone.height > canvas.height
-    const isTouched = ink.some(
-      (rects, other) => other !== index && rects.some((rect) => intersects(zone, rect)),
-    )
+    const isTouched =
+      borderInk.some((rect) => intersects(zone, rect)) ||
+      ink.some((rects, other) => other !== index && rects.some((rect) => intersects(zone, rect)))
     if (isBeyondEdge || isTouched) crowded.add(candidate.element.id)
   })
   return crowded

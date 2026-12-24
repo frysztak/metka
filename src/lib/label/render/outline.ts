@@ -80,17 +80,20 @@ const getKey = ({ font, weight }: TextItem) => `${font}/${weight}`
 export async function createOutliner(
   items: readonly TextItem[],
   /** Addresses of the font files. Characters are looked up in their order. */
-  files: Record<FontId, readonly string[]>,
+  files: Partial<Record<FontId, readonly string[]>>,
   measurer: TextMeasurer,
 ): Promise<(item: TextItem) => TextOutline> {
   const fonts = new Map<string, readonly Font[]>()
   for (const item of items) {
     if (fonts.has(getKey(item))) continue
     // oxlint-disable-next-line no-await-in-loop -- rarely more than one or two
-    const all = await Promise.all(files[item.font].map(getFont))
+    const all = await Promise.all((files[item.font] ?? []).map(getFont))
     fonts.set(
       getKey(item),
-      all.map((font) => font.getVariation({ wght: item.weight })),
+      // Fonts with a single weight have no axes, and `getVariation` throws.
+      all.map((font) =>
+        'wght' in font.variationAxes ? font.getVariation({ wght: item.weight }) : font,
+      ),
     )
   }
   return (item) => outline(item, fonts.get(getKey(item)) ?? [], measurer)

@@ -8,6 +8,7 @@ import {
   LIMITS,
   openMetkaFile,
   type ParsedFile,
+  SCHEMA_VERSION,
 } from '.'
 import { scanBackup } from './file-scanner'
 
@@ -55,9 +56,9 @@ describe('label files', () => {
     expect(await open(file)).toEqual({ kind: 'label', file })
     expect(await open(`\uFEFF${JSON.stringify(file, null, 2)}\n`)).toEqual({ kind: 'label', file })
     expect(await open({ ...file, version: 2 })).toEqual(failed('newer-version'))
-    expect(await open({ ...file, document: { ...document, schemaVersion: 2 } })).toEqual(
-      failed('newer-version'),
-    )
+    expect(
+      await open({ ...file, document: { ...document, schemaVersion: SCHEMA_VERSION + 1 } }),
+    ).toEqual(failed('newer-version'))
     const image = createElement('image', {
       src: `data:image/png;base64,${'A'.repeat(LIMITS.imageDataUrlLength - 22)}`,
     })

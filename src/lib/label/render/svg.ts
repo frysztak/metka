@@ -1,11 +1,11 @@
 import type { ContentContext } from '../content'
 import { roundMm } from '../geometry'
-import type { ImageElement, LabelDocument, LabelElement } from '../schema'
-import { getCanvasSize } from '../size'
+import type { ImageElement, LabelDocument } from '../schema'
+import { getCanvasSize, type Size } from '../size'
 import { MM_PER_INCH } from '../units'
 import { DEFAULT_DPI } from './canvas'
 import { getFont } from './fonts'
-import { buildScene, type SceneItem, type TextItem } from './scene'
+import { buildScene, getBorderItem, type SceneItem, type TextItem } from './scene'
 import type { TextMeasurer } from './text-layout'
 
 export interface TextOutline {
@@ -61,7 +61,8 @@ function tag(name: string, attributes: Record<string, AttributeValue>, content =
 
 function itemToSvg(
   item: SceneItem,
-  element: LabelElement,
+  /** Size of the box the item belongs to. */
+  element: Size,
   options: Pick<SvgOptions, 'outline'> & { dpi: number },
 ): string {
   const { dpi } = options
@@ -170,6 +171,7 @@ export function buildSvg(document: LabelDocument, options: SvgOptions): string {
     tag('rect', { width, height, rx: shape === 'round' ? width / 2 : cornerRadius || null, fill })
   const scene = buildScene(document, { ...options, dpi })
   const needsFilter = scene.some(({ element }) => element.type === 'image' && element.invert)
+  const border = getBorderItem(document)
   const elements = scene
     .map(({ element, items }) => {
       const { x, y, rotation } = element
@@ -188,6 +190,7 @@ export function buildSvg(document: LabelDocument, options: SvgOptions): string {
     `<defs><clipPath id="label">${outline()}</clipPath>${needsFilter ? INVERT_FILTER : ''}</defs>`,
     background ? outline('white') : '',
     `<g clip-path="url(#label)">`,
+    border ? itemToSvg(border, { width, height }, { dpi }) : '',
     elements,
     '</g>',
     '</svg>',

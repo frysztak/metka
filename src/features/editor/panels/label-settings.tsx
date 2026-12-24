@@ -14,13 +14,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
+  createBorder,
   createLabelDefinition,
   getCanvasSize,
+  type LabelBorder,
   type LabelDefinition,
   labelSizePresets,
   LIMITS,
   type MediaType,
   mediaTypes,
+  RANGES,
+  setBorder,
   setLabel,
 } from '@/lib/label'
 import { getMediaTypeName, getSizeName } from '@/lib/label/names'
@@ -162,6 +166,46 @@ export function ContentScalingField() {
   )
 }
 
+function BorderFields() {
+  const { store } = useEditorContext()
+  const { label, border } = useDocument()
+  const ids = { offset: useId(), thickness: useId() }
+  const change = (next: LabelBorder | null) => store.edit((document) => setBorder(document, next))
+  const halfSide = Math.min(label.width, label.height) / 2
+  const [minThickness, maxThickness] = RANGES.borderThickness
+  return (
+    <>
+      <SwitchField
+        label={m.editor_border()}
+        checked={border !== null}
+        onChange={(checked) => change(checked ? createBorder(label) : null)}
+      />
+      {border && (
+        <div className="grid grid-cols-2 gap-2.5">
+          <Field label={m.editor_border_offset()} htmlFor={ids.offset}>
+            <LengthInput
+              id={ids.offset}
+              value={border.offset}
+              min={0}
+              max={Math.min(RANGES.borderOffset[1], Math.max(0, halfSide - border.thickness))}
+              onChange={(offset) => change({ ...border, offset })}
+            />
+          </Field>
+          <Field label={m.editor_border_thickness()} htmlFor={ids.thickness}>
+            <LengthInput
+              id={ids.thickness}
+              value={border.thickness}
+              min={minThickness}
+              max={Math.min(maxThickness, Math.max(minThickness, halfSide - border.offset))}
+              onChange={(thickness) => change({ ...border, thickness })}
+            />
+          </Field>
+        </div>
+      )}
+    </>
+  )
+}
+
 /** Properties of the label itself, shown while nothing is selected. */
 export function LabelProperties() {
   const { store } = useEditorContext()
@@ -215,6 +259,7 @@ export function LabelProperties() {
           </Field>
         )}
       </div>
+      <BorderFields />
       <ChoiceField<MediaType>
         label={m.editor_media_type()}
         value={label.mediaType}

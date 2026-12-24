@@ -6,7 +6,14 @@ import { MM_PER_INCH } from '../units'
 import { canvasMeasurer, getFontCss } from './fonts'
 import { getLoadedImage } from './images'
 import { toMonochrome } from './monochrome'
-import { buildScene, type Ink, placeCodeOnGrid, type SceneItem } from './scene'
+import {
+  buildScene,
+  getBorderItem,
+  type Ink,
+  placeCodeOnGrid,
+  type SceneItem,
+  type ShapeItem,
+} from './scene'
 import { splitGraphemes } from './text-layout'
 
 export type LabelCanvasContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -116,6 +123,8 @@ export function renderLabel(
     context.fillStyle = COLORS.white
     context.fillRect(0, 0, width, height)
   }
+  const border = getBorderItem(document)
+  if (border) drawShape(painter, { x: 0, y: 0, ...canvas, rotation: 0 }, border)
   for (const { element, items } of scene) {
     for (const item of items) drawItem(painter, element, item)
   }
@@ -155,11 +164,7 @@ function toLabel(box: Box, x: number, y: number) {
   return { x: box.x + box.width / 2 + offset.x, y: box.y + box.height / 2 + offset.y }
 }
 
-function drawShape(
-  painter: Painter,
-  box: Box,
-  item: Extract<SceneItem, { kind: 'rect' | 'ellipse' }>,
-): void {
+function drawShape(painter: Painter, box: Box, item: ShapeItem): void {
   const { context, scale } = painter
   // Whole pixels: a fractional edge would print one dot wider or narrower at random.
   const stroke = item.stroke ? Math.max(1, Math.round(item.stroke.width * scale)) : 0

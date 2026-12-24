@@ -1,32 +1,19 @@
 import { expect, test } from 'bun:test'
 import { type FontId, fontIds } from '../schema'
 import { fakeMeasurer } from '../testing'
+import { getFont } from './fonts'
 import { createOutliner } from './outline'
 import type { TextItem } from './scene'
 
-const packages: Record<FontId, string> = {
-  geist: 'geist',
-  'geist-mono': 'geist-mono',
-  'source-serif': 'source-serif-4',
-  'roboto-condensed': 'roboto-condensed',
-  nunito: 'nunito',
-  caveat: 'caveat',
-}
 /** The same files as in `outline-fonts.ts`, which only Vite can load. */
-const getFiles = (font: FontId) =>
-  ['latin', 'latin-ext'].map((subset) => {
-    const name = packages[font]
-    return import.meta.resolve(
-      `@fontsource-variable/${name}/files/${name}-${subset}-wght-normal.woff2`,
-    )
-  })
-const files: Record<FontId, readonly string[]> = {
-  geist: getFiles('geist'),
-  'geist-mono': getFiles('geist-mono'),
-  'source-serif': getFiles('source-serif'),
-  'roboto-condensed': getFiles('roboto-condensed'),
-  nunito: getFiles('nunito'),
-  caveat: getFiles('caveat'),
+const getFiles = (id: FontId) => {
+  const name = id === 'source-serif' ? 'source-serif-4' : id
+  const [scope, weight] = getFont(id).hasWeights
+    ? ['@fontsource-variable', 'wght']
+    : ['@fontsource', '400']
+  return ['latin', 'latin-ext'].map((subset) =>
+    import.meta.resolve(`${scope}/${name}/files/${name}-${subset}-${weight}-normal.woff2`),
+  )
 }
 
 const item = (text: string, changes: Partial<TextItem> = {}): TextItem => ({
@@ -43,7 +30,9 @@ const item = (text: string, changes: Partial<TextItem> = {}): TextItem => ({
 })
 const outline = async (text: string, changes: Partial<TextItem> = {}) => {
   const target = item(text, changes)
-  return (await createOutliner([target], files, fakeMeasurer))(target)
+  return (await createOutliner([target], { [target.font]: getFiles(target.font) }, fakeMeasurer))(
+    target,
+  )
 }
 
 test('every font has shapes for Polish letters', async () => {

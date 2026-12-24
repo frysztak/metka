@@ -1,6 +1,7 @@
 /** Keeps documents within what the schema allows, so that every edit can be saved. */
 import {
   isTextLike,
+  type LabelBorder,
   type LabelDefinition,
   type LabelDocument,
   labelDocumentSchema,
@@ -52,14 +53,23 @@ export function clampLabel(label: LabelDefinition): LabelDefinition {
   return isFine ? label : { ...label, width, height, safeMargin, cornerRadius }
 }
 
+export function clampBorder(border: LabelBorder): LabelBorder {
+  const offset = clampTo(border.offset, RANGES.borderOffset)
+  const thickness = clampTo(border.thickness, RANGES.borderThickness)
+  const isFine = offset === border.offset && thickness === border.thickness
+  return isFine ? border : { offset, thickness }
+}
+
 /** The same object if nothing has to change. Part of `reflow`, so it applies to every edit. */
 export function clampDocument(document: LabelDocument): LabelDocument {
   const label = clampLabel(document.label)
+  const border = document.border && clampBorder(document.border)
   const elements = document.elements.map(clampElement)
   const isFine =
     label === document.label &&
+    border === document.border &&
     elements.every((element, index) => element === document.elements[index])
-  return isFine ? document : { ...document, label, elements }
+  return isFine ? document : { ...document, label, border, elements }
 }
 
 export interface DocumentProblem {

@@ -31,6 +31,13 @@ describe('untrusted documents', () => {
     expect(parseDocumentJson(JSON.stringify(document))).toEqual(document)
   })
 
+  test('labels from before there were borders have none', () => {
+    const { border: _, ...old } = document
+    expect(migrateDocument({ ...old, schemaVersion: 1 })).toEqual(document)
+    const bordered = { ...document, border: { offset: 1, thickness: 0.3 } }
+    expect(migrateDocument(bordered)).toEqual(bordered)
+  })
+
   test('broken ones are refused', () => {
     const first = document.elements[0]
     const cases: unknown[] = [
@@ -39,6 +46,7 @@ describe('untrusted documents', () => {
       'text',
       {},
       { ...document, schemaVersion: 0 },
+      { ...document, border: { offset: -1, thickness: 0.3 } },
       { ...document, label: { ...document.label, width: Number.NaN } },
       { ...document, label: { ...document.label, width: 1e9 } },
       { ...document, elements: [{ ...first, type: 'script' }] },

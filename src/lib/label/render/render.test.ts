@@ -5,7 +5,11 @@ import {
   createElement,
   getBounds,
   type LabelElement,
+  isSameDocument,
+  type LabelDefinition,
   pointsToMm,
+  setBorder,
+  setLabel,
   symbologies,
 } from '..'
 import { encodeBarcode, getCheckDigit, validateBarcode, validateQr } from '../codes'
@@ -18,7 +22,14 @@ import { getLabelIssues } from './issues'
 import { type Pixels, rotatePixels, tintWhite, toMonochrome } from './monochrome'
 import { setPngResolution } from './png'
 import { reflow } from './reflow'
-import { buildScene, type CodeShape, layoutBarcode, layoutQr, placeCodeOnGrid } from './scene'
+import {
+  buildScene,
+  type CodeShape,
+  getBorderItem,
+  layoutBarcode,
+  layoutQr,
+  placeCodeOnGrid,
+} from './scene'
 import { buildSvg } from './svg'
 import { layoutText, type TextStyle } from './text-layout'
 
@@ -459,4 +470,70 @@ test('only white gets the colour of the paper', () => {
   const data = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255])
   tintWhite({ data, width: 2, height: 1 }, [1, 2, 3])
   expect([...data]).toEqual([0, 0, 0, 255, 1, 2, 3, 255])
+})
+
+const withBorder = (
+  size: Pick<LabelDefinition, 'shape' | 'width' | 'height'> & Partial<LabelDefinition>,
+  elements: LabelElement[] = [],
+  border = { offset: 1, thickness: 0.5 },
+) => setBorder(createDocument(size, elements), border)
+
+describe('border', () => {
+  const rect = { shape: 'rect', width: 50, height: 30, cornerRadius: 3 } as const
+
+  test('follows the shape and the direction of the label', () => {
+    const box = { x: 1, y: 1, width: 48, height: 28, radius: 2 }
+    expect(getBorderItem(withBorder(rect))).toMatchObject({ kind: 'rect', ...box })
+    expect(getBorderItem(withBorder({ ...rect, orientation: 'portrait' }))).toMatchObject({
+      width: 28,
+      height: 48,
+    })
+    expect(getBorderItem(withBorder({ shape: 'round', width: 40, height: 40 }))).toMatchObject({
+      kind: 'ellipse',
+      width: 38,
+      height: 38,
+    })
+    expect(getBorderItem(createDocument(rect))).toBeNull()
+    expect(getBorderItem(withBorder(rect, [], { offset: 15, thickness: 1 }))).toBeNull()
+  })
+
+  test('is part of an SVG, below the elements', () => {
+    const svg = buildSvg(withBorder(rect, [createElement('qr')]), { measurer: fakeMeasurer })
+    const line = '<rect x="1.25" y="1.25" width="47.5" height="27.5" rx="1.75" fill="none"'
+    expect(svg).toContain(line)
+    expect(svg.indexOf(line)).toBeLessThan(svg.indexOf('crispEdges'))
+  })
+
+  test('counts as a change, scales with the content and survives another size', () => {
+    const document = withBorder(rect)
+    expect(isSameDocument(document, setBorder(document, { offset: 1, thickness: 0.5 }))).toBe(true)
+    expect(isSameDocument(document, setBorder(document, { offset: 2, thickness: 0.5 }))).toBe(false)
+    expect(isSameDocument(document, setBorder(document, null))).toBe(false)
+    const half = { width: 25, height: 15 }
+    expect(setLabel(document, half).border).toEqual(document.border)
+    expect(setLabel(document, half, { scaleContent: true }).border).toEqual({
+      offset: 0.5,
+      thickness: 0.25,
+    })
+  })
+
+  test('crowds codes that are too close', () => {
+    const qr = createElement('qr', { x: 3, y: 7, width: 15, height: 15 })
+    const issues = (thickness: number) =>
+      getLabelIssues(withBorder(rect, [qr], { offset: 0.5, thickness }), {
+        dpi: 203,
+        measurer: fakeMeasurer,
+      }).map((issue) => issue.code)
+    expect(issues(0.3)).toEqual([])
+    expect(issues(2)).toEqual(['code-crowded'])
+  })
+
+  test('a tape with automatic length leaves room for it', () => {
+    const line = createElement('line', { x: 5, y: 5, width: 45 })
+    const tape = { shape: 'tape', width: 40, height: 12 } as const
+    const lengthWith = (offset: number) =>
+      reflow(withBorder(tape, [line], { offset, thickness: 0.5 }), fakeMeasurer).label.width
+    expect(lengthWith(0.2)).toBe(51)
+    expect(lengthWith(2)).toBe(52.5)
+  })
 })

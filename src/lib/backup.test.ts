@@ -9,6 +9,7 @@ import {
   LIMITS,
   type LabelDocument,
   migrateDocument,
+  SCHEMA_VERSION,
   openMetkaFile,
 } from './label'
 import { openDatabase } from '@/server/db/client'
@@ -158,7 +159,7 @@ describe('backup', () => {
 
   test('unreadable labels are exported as they are and reported', async () => {
     const { client, sqlite, label } = await fill()
-    const newer = JSON.stringify({ schemaVersion: 2, future: true })
+    const newer = JSON.stringify({ schemaVersion: SCHEMA_VERSION + 1, future: true })
     sqlite.run('UPDATE labels SET document = ? WHERE id = ?', [newer, label.id])
     sqlite.run(`INSERT INTO labels SELECT 'torn', 'Torn', NULL, '{"schema', 1, shape, width, height,
       9e15, 9e15, NULL FROM labels WHERE id = '${label.id}'`)

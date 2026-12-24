@@ -6,7 +6,7 @@
  */
 import { z } from 'zod'
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 export const LIMITS = {
   /** Longest side of a label. Keeps a 600 dpi raster below the browsers' 16384 px canvas limit. */
@@ -32,6 +32,8 @@ export const RANGES = {
   fontSize: [1, 500],
   outlineWidth: [0, 50],
   shapeCornerRadius: [0, 250],
+  borderOffset: [0, 50],
+  borderThickness: [0.05, 50],
 } as const
 
 export const labelShapes = ['rect', 'round', 'tape'] as const
@@ -55,8 +57,25 @@ export const fontIds = [
   'roboto-condensed',
   'nunito',
   'caveat',
+  'baloo-2',
+  'cherry-bomb-one',
+  'bangers',
+  'amatic-sc',
+  'pacifico',
+  'dancing-script',
+  'shrikhand',
+  'abril-fatface',
+  'limelight',
+  'sancreek',
+  'grenze-gotisch',
+  'big-shoulders-stencil',
+  'cutive-mono',
+  'press-start-2p',
+  'audiowide',
+  'bungee-shade',
+  'nosifer',
 ] as const
-/** Every bundled font supports all of these. */
+/** Fonts with a single weight ignore them, see `hasWeights` in `render/fonts.ts`. */
 export const fontWeights = [400, 500, 600, 700] as const
 export const textAligns = ['left', 'center', 'right'] as const
 export const verticalAligns = ['top', 'middle', 'bottom'] as const
@@ -96,6 +115,13 @@ export const labelDefinitionSchema = z.object({
   cornerRadius: inRange(RANGES.labelCornerRadius),
   /** `tape` only: `width` follows the content, see `reflowDocument`. */
   autoLength: z.boolean(),
+})
+
+/** A line around the whole label, below the elements. It follows the shape of the label. */
+export const labelBorderSchema = z.object({
+  /** From the edge of the label to the outside of the line. */
+  offset: inRange(RANGES.borderOffset),
+  thickness: inRange(RANGES.borderThickness),
 })
 
 const elementBase = {
@@ -244,6 +270,8 @@ export const labelElementSchema = z.discriminatedUnion('type', [
 export const labelDocumentSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   label: labelDefinitionSchema,
+  /** Not part of `label`, which describes the media and is replaced when another size is chosen. */
+  border: labelBorderSchema.nullable(),
   /** Bottom to top: the last element prints on top. */
   elements: z
     .array(labelElementSchema)
@@ -269,6 +297,7 @@ export type DateFormat = (typeof dateFormats)[number]
 export type DateLocale = (typeof dateLocales)[number]
 
 export type LabelDefinition = z.infer<typeof labelDefinitionSchema>
+export type LabelBorder = z.infer<typeof labelBorderSchema>
 export type LabelDocument = z.infer<typeof labelDocumentSchema>
 export type LabelElement = z.infer<typeof labelElementSchema>
 export type ElementOf<T extends ElementType> = Extract<LabelElement, { type: T }>

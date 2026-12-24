@@ -41,13 +41,14 @@ export function reflow(
   const elements = document.elements.map((element) => hugText(element, measurer, context))
   const isChanged = elements.some((element, index) => element !== document.elements[index])
   const next = isChanged ? { ...document, elements } : document
-  const { label } = next
+  const { label, border } = next
   if (label.shape !== 'tape' || !label.autoLength) return next
 
   const bounds = getUnionBounds(elements.filter((element) => !element.hidden))
   if (!bounds) return next
   const end = isTurned(label) ? bounds.y + bounds.height : bounds.x + bounds.width
-  const length = Math.min(LIMITS.labelMaxMm, Math.max(MIN_TAPE_LENGTH, end + label.safeMargin))
+  const margin = Math.max(label.safeMargin, border ? border.offset + border.thickness : 0)
+  const length = Math.min(LIMITS.labelMaxMm, Math.max(MIN_TAPE_LENGTH, end + margin))
   // Whole tenths, rounded up so that nothing is cut off.
   const width = Math.ceil(length * 10 - 0.001) / 10
   return width === label.width ? next : { ...next, label: { ...label, width } }
