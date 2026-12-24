@@ -10,6 +10,14 @@ docker compose up -d --build
 
 Open http://localhost:3000. Labels are stored in the `metka-data` volume.
 
+Or run a published image (x64 only) without building it:
+
+```sh
+docker run -d --name metka --restart unless-stopped -p 3000:3000 -v metka-data:/data ghcr.io/frysztak/metka:latest
+```
+
+`latest` is the newest release, `1.2.3` a certain one, and `dev` the current state of `main`. Pushing a tag such as `v1.2.3` publishes a release.
+
 If Compose says that it requires a newer buildx, update the buildx plugin of Docker, or build the image without Compose: `docker build -t metka . && docker compose up -d`.
 
 To store them in a directory of the host instead, replace the volume by a bind mount such as `./data:/data`. Metka runs as uid and gid 65532 in the container and must be able to write there:
@@ -163,7 +171,7 @@ Downgrading is not supported. A version that finds a database upgraded by a newe
 ## Limits and known gaps
 
 - No accounts and no authentication. Everybody who can reach Metka can change and delete everything.
-- Nothing has been verified on a real printer.
+- Only the Phomemo M220 has been verified on a real printer, over USB.
 - The image has not been built or tested for arm64.
 - Safari and Firefox have not been tested.
 - Processors without AVX2 should work, but have not been tested.
