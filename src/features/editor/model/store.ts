@@ -29,13 +29,13 @@ import {
   zoomAt,
 } from './viewport'
 
-/** What a gesture shows before it is committed. */
+/** What a gesture, or pointing at a value in a list, shows before it is committed. */
 export interface LiveState {
   /** The committed document it was computed from. */
   base: LabelDocument
   document: LabelDocument
   guides: readonly SnapGuide[]
-  kind: 'move' | 'resize' | 'rotate'
+  kind: 'move' | 'resize' | 'rotate' | 'style'
 }
 
 export interface EditorState {

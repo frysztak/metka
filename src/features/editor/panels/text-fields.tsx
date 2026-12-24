@@ -11,12 +11,14 @@ import {
 import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import {
   type ElementPatch,
   type FontId,
   type FontWeight,
   fontWeights,
+  formatNumber,
   LIMITS,
   type TextElement,
   type TextFit,
@@ -25,9 +27,18 @@ import {
 import { getFontWeightName } from '@/lib/label/names'
 import { fontCatalogue, getFont } from '@/lib/label/render'
 import { m } from '@/paraglide/messages'
-import { patchText } from '../commands'
+import { getLocale } from '@/paraglide/runtime'
+import { patchText, previewText } from '../commands'
 import { useEditorContext } from '../context'
-import { Choice, ChoiceField, Field, Group, PlainNumberInput, Segments } from '../fields'
+import {
+  Choice,
+  ChoiceField,
+  Field,
+  getPreviewProps,
+  Group,
+  PlainNumberInput,
+  Segments,
+} from '../fields'
 import { getShared } from '../model/shared'
 
 interface TextProps {
@@ -43,6 +54,10 @@ function useTextPatch(elements: readonly TextLikeElement[]) {
 
 const MIN_SIZE = 1
 const MAX_SIZE = 500
+/** Points. Any other size can be typed. */
+const COMMON_SIZES = [
+  6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 42, 48, 60, 72, 96, 144,
+]
 
 export function ContentField({ element }: { element: TextElement }) {
   const { store } = useEditorContext()
@@ -86,8 +101,57 @@ const haveWeights = (elements: readonly TextLikeElement[]) =>
 const toWeight = (value: string): FontWeight =>
   fontWeights.find((weight) => String(weight) === value) ?? 400
 
-export function FontFields({ elements }: TextProps) {
+/** A number to type, with a list of common ones that are shown on the canvas when pointed at. */
+function FontSizeInput({ id, elements }: TextProps & { id: string }) {
+  const { store } = useEditorContext()
   const patch = useTextPatch(elements)
+  const ids = elements.map((element) => element.id)
+  const fontSize = getShared(elements, 'fontSize')
+  // The current size is in the list as well, so that the list opens at it.
+  const sizes = [...new Set([...COMMON_SIZES, ...(fontSize === undefined ? [] : [fontSize])])]
+    .toSorted((a, b) => a - b)
+    .map((size) => ({ value: String(size), label: `${formatNumber(size, getLocale())} pt` }))
+  return (
+    <div className="relative">
+      <PlainNumberInput
+        id={id}
+        suffix=" pt"
+        value={fontSize}
+        min={MIN_SIZE}
+        max={MAX_SIZE}
+        onChange={(size) => patch({ fontSize: Math.round(size * 10) / 10 })}
+        className="pr-9 max-lg:pr-11"
+      />
+      <Select<string>
+        items={sizes}
+        value={fontSize === undefined ? null : String(fontSize)}
+        onValueChange={(size) => {
+          if (size !== null) patch({ fontSize: Number(size) })
+        }}
+        {...getPreviewProps<string>((size) =>
+          previewText(store, ids, size === null ? null : { fontSize: Number(size) }),
+        )}
+      >
+        <SelectTrigger
+          aria-label={m.editor_font_size_choose()}
+          className="absolute inset-y-0 right-0 h-full! w-9 justify-center border-transparent bg-transparent p-0 shadow-none max-lg:w-11 dark:bg-transparent"
+        />
+        <SelectContent alignItemWithTrigger={false} align="end" className="max-h-72 min-w-28">
+          {sizes.map(({ value, label }) => (
+            <SelectItem key={value} value={value} className="max-lg:min-h-11">
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
+export function FontFields({ elements }: TextProps) {
+  const { store } = useEditorContext()
+  const patch = useTextPatch(elements)
+  const ids = elements.map((element) => element.id)
   const sizeId = useId()
   const weight = getShared(elements, 'fontWeight')
   return (
@@ -100,14 +164,7 @@ export function FontFields({ elements }: TextProps) {
       />
       <div className="grid grid-cols-2 gap-2.5">
         <Field label={m.editor_font_size()} htmlFor={sizeId}>
-          <PlainNumberInput
-            id={sizeId}
-            suffix=" pt"
-            value={getShared(elements, 'fontSize')}
-            min={MIN_SIZE}
-            max={MAX_SIZE}
-            onChange={(fontSize) => patch({ fontSize: Math.round(fontSize * 10) / 10 })}
-          />
+          <FontSizeInput id={sizeId} elements={elements} />
         </Field>
         <ChoiceField
           label={m.editor_font_weight()}
@@ -115,6 +172,9 @@ export function FontFields({ elements }: TextProps) {
           options={getWeightOptions()}
           disabled={!haveWeights(elements)}
           onChange={(value) => patch({ fontWeight: toWeight(value) })}
+          onPreview={(value) =>
+            previewText(store, ids, value === null ? null : { fontWeight: toWeight(value) })
+          }
         />
       </div>
     </>

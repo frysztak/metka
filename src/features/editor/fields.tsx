@@ -236,8 +236,25 @@ interface ChoiceProps<Value extends string> {
   value: Value | undefined
   options: readonly ChoiceOption<Value>[]
   onChange: (value: Value) => void
+  /** The option pointed at in the open list; `null` when there is none any more. */
+  onPreview?: (value: Value | null) => void
   disabled?: boolean
   className?: string
+}
+
+/** For `Select`: reports the option the user points at, by mouse or keyboard. */
+export function getPreviewProps<Value extends string>(
+  onPreview: ((value: Value | null) => void) | undefined,
+): Pick<ComponentProps<typeof Select<Value>>, 'onItemHighlighted' | 'onOpenChange'> {
+  if (!onPreview) return {}
+  return {
+    // `none`: the list has just been opened or closed, nobody has pointed at anything.
+    onItemHighlighted: (value, { reason }) =>
+      onPreview(value === undefined || reason === 'none' ? null : value),
+    onOpenChange: (isOpen) => {
+      if (!isOpen) onPreview(null)
+    },
+  }
 }
 
 export function Choice<Value extends string>(props: ChoiceProps<Value>) {
@@ -250,6 +267,7 @@ export function Choice<Value extends string>(props: ChoiceProps<Value>) {
         if (value !== null) onChange(value)
       }}
       disabled={props.disabled}
+      {...getPreviewProps(props.onPreview)}
     >
       <SelectTrigger
         id={props.id}

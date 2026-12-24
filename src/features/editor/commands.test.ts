@@ -12,8 +12,15 @@ import {
 } from '@/lib/label'
 import { clampElement } from '@/lib/label/limits'
 import { m } from '@/paraglide/messages'
-import { addElementOfType, duplicateSelected, getVisibleRange, setVisibleRect } from './commands'
-import { EditorStore } from './model/store'
+import {
+  addElementOfType,
+  duplicateSelected,
+  getVisibleRange,
+  patchText,
+  previewText,
+  setVisibleRect,
+} from './commands'
+import { EditorStore, getShownDocument } from './model/store'
 
 const open = (elements: LabelElement[]) =>
   new EditorStore({
@@ -121,4 +128,25 @@ test('the ends of the range of a rotated element can be reached and read back', 
       }
     }
   }
+})
+
+test('pointing at a font size shows it, only choosing it is a step', () => {
+  const store = open([createElement('text', { id: 'a', fontSize: 12 })])
+  const sizes = () =>
+    [store.document, getShownDocument(store.getState())].map((document) => {
+      const element = getElement(document, 'a')
+      return element?.type === 'text' ? element.fontSize : null
+    })
+  previewText(store, ['a'], { fontSize: 20 })
+  previewText(store, ['a'], { fontSize: 24 })
+  expect(sizes()).toEqual([12, 24])
+  previewText(store, ['a'], null)
+  expect(sizes()).toEqual([12, 12])
+  expect(store.getState().history.past).toHaveLength(0)
+
+  previewText(store, ['a'], { fontSize: 24 })
+  patchText(store, ['a'], { fontSize: 24 })
+  previewText(store, ['a'], null)
+  expect(sizes()).toEqual([24, 24])
+  expect(store.getState().history.past).toHaveLength(1)
 })
