@@ -184,7 +184,7 @@ function ViewButton(props: {
       tooltipSide="top"
       size="sm"
       aria-pressed={props.isPressed}
-      className="px-2.5 text-[13px] font-normal aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+      className="px-2.5 text-[13px] font-normal aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/80 dark:aria-pressed:bg-primary dark:aria-pressed:hover:bg-primary/80"
       onClick={props.onClick}
     >
       <span className="hidden @min-[600px]:inline">{props.label}</span>
