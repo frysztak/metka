@@ -86,6 +86,41 @@ describe('editor store', () => {
     expect(getElement(getShownDocument(store.getState()), 'qr')).toBeDefined()
   })
 
+  test('a preview waits for its font, and only the last one appears', async () => {
+    const loads: PromiseWithResolvers<void>[] = []
+    const { store, saved } = open({
+      load: () => {
+        const load = Promise.withResolvers<void>()
+        loads.push(load)
+        return load.promise
+      },
+    })
+    const preview = (x: number) =>
+      store.preview((document) => patchElements(document, 'shape', { x }))
+    const shownX = () => getElement(getShownDocument(store.getState()), 'shape')?.x
+    const settle = async (index: number, isLoaded = true) => {
+      if (isLoaded) loads[index]?.resolve()
+      else loads[index]?.reject(new Error('offline'))
+      await Bun.sleep(0)
+    }
+    preview(1)
+    preview(2)
+    expect(shownX()).toBe(20)
+    await settle(1)
+    expect(shownX()).toBe(2)
+    await settle(0)
+    expect(shownX()).toBe(2)
+
+    preview(3)
+    store.preview(null)
+    await settle(2)
+    expect(shownX()).toBe(20)
+    preview(4)
+    await settle(3, false)
+    expect(shownX()).toBe(20)
+    expect(saved).toHaveLength(0)
+  })
+
   test('switching the orientation back and forth restores the content', () => {
     const { store } = open()
     store.resizeLabel({ orientation: 'portrait' })

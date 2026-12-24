@@ -96,6 +96,9 @@ export class EditorStore {
   readonly #options: EditorStoreOptions
   readonly #now: () => number
 
+  /** Number of the last preview asked for. */
+  #preview = 0
+
   /** At first small labels are not blown up to the whole canvas. */
   #isFillingCanvas = false
 
@@ -290,6 +293,24 @@ export class EditorStore {
 
   cancelGesture(): void {
     if (this.#state.live || this.#state.marquee) this.#set({ live: null, marquee: null })
+  }
+
+  /**
+   * Shows a change without making it, as soon as its fonts are there: a fallback font would have
+   * other widths. Only the last one asked for appears. `null` ends it.
+   */
+  preview(update: ((document: LabelDocument) => LabelDocument) | null): void {
+    const id = ++this.#preview
+    if (!update) return this.cancelGesture()
+    const show = () => {
+      if (id !== this.#preview) return
+      const base = this.document
+      this.showGesture({ base, document: update(base), guides: [], kind: 'style' })
+    }
+    const loading = this.#options.load(update(this.document))
+    if (!loading) return show()
+    // A font that cannot be loaded is not shown.
+    loading.then(show, () => undefined)
   }
 
   setMarquee(marquee: Rect | null): void {

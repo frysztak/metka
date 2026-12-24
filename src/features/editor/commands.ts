@@ -202,14 +202,7 @@ export function previewText(
   ids: readonly string[],
   patch: ElementPatch | null,
 ): void {
-  if (!patch) return store.cancelGesture()
-  const base = store.document
-  store.showGesture({
-    base,
-    document: getPatchedText(base, ids, patch),
-    guides: [],
-    kind: 'style',
-  })
+  store.preview(patch && ((document) => getPatchedText(document, ids, patch)))
 }
 
 /** Sets the box itself, before its rotation. */

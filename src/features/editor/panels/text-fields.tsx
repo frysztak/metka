@@ -161,6 +161,7 @@ export function FontFields({ elements }: TextProps) {
         value={getShared(elements, 'fontFamily')}
         options={getFontOptions()}
         onChange={(fontFamily) => patch({ fontFamily })}
+        onPreview={(fontFamily) => previewText(store, ids, fontFamily && { fontFamily })}
       />
       <div className="grid grid-cols-2 gap-2.5">
         <Field label={m.editor_font_size()} htmlFor={sizeId}>
@@ -269,6 +270,7 @@ const toPercent = (em: number | undefined) =>
 export function CompactTextFields({ elements }: TextProps) {
   const { store } = useEditorContext()
   const patch = useTextPatch(elements)
+  const ids = elements.map((element) => element.id)
   const [first] = elements
   const fontSize = getShared(elements, 'fontSize')
   const family = getShared(elements, 'fontFamily')
@@ -309,6 +311,7 @@ export function CompactTextFields({ elements }: TextProps) {
                 : option.label,
           }))}
           onChange={(fontFamily) => patch({ fontFamily })}
+          onPreview={(fontFamily) => previewText(store, ids, fontFamily && { fontFamily })}
           className="flex-1 rounded-lg px-3 text-[15px]"
         />
         <Button
