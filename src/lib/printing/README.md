@@ -61,6 +61,9 @@ if (result.error?.code === 'disconnected') {
   look for the `id` in `listPermittedPrinters()`. Chrome hides Bluetooth devices there behind a flag, so be ready to show the chooser again.
 - For labels that differ from copy to copy (serial numbers) pass the first one as `bitmap` and the others through
   `renderCopy`. Printing the remaining copies later must continue the numbering.
+- Few printers tell when something changes. Call `connection.refreshStatus()` regularly to keep the status current; it does
+  nothing during a job or after an interrupted label. The app does so every 5 s while its page is visible.
+- The browser console (level "Verbose") shows what a printer sends, whenever that changes: `Phomemo M220 says: 1a 06 89`.
 - Out of labels and an open cover are not errors: the job is `paused` with a `pauseReason` and continues by itself.
   Offer `job.resume()` as well, in case the printer's report is wrong or never cleared.
 - `disconnected` does not count the copy in progress. If the link broke at the very end, that label may have come out anyway.

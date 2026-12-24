@@ -17,6 +17,7 @@ import {
 } from '@/lib/printing'
 import type { AppRouter } from '@/server/trpc/router'
 import { OpenPages, type OpenPageStorage } from './open-pages'
+import { rollFromSize } from './rolls'
 
 export type SavedPrinter = inferRouterOutputs<AppRouter>['printers']['list'][number]
 export type PrinterInput = inferRouterInputs<AppRouter>['printers']['upsert']
@@ -387,9 +388,11 @@ export class PrinterConnections {
     driver: PrinterDriver,
     input: Partial<PrinterInput> & Pick<PrinterInput, 'transport'>,
   ): Promise<SavedPrinter> {
+    const { suppliedLabel } = driver.capabilities
+    const roll = suppliedLabel && rollFromSize(suppliedLabel, null)
     let printer: SavedPrinter
     try {
-      printer = await this.#options.save({ driverId: driver.id, name: driver.name, ...input })
+      printer = await this.#options.save({ driverId: driver.id, name: driver.name, roll, ...input })
     } catch (error) {
       await link.connection.disconnect()
       throw error
@@ -429,6 +432,18 @@ export class PrinterConnections {
     } catch (error) {
       this.#errors.set(id, toPrintError(error, 'write-failed'))
       this.#update()
+    }
+  }
+
+  /**
+   * Asks all connected printers how they are. Few tell by themselves, so without this an old "out of
+   * labels" would stay. Leaves out those that are printing or in the middle of an interrupted label.
+   */
+  refreshStatus(): void {
+    for (const { connection } of this.#entries.values()) {
+      if (connection.getSnapshot().state !== 'connected') continue
+      // A link that is gone is reported by the transport.
+      connection.refreshStatus().catch(() => undefined)
     }
   }
 

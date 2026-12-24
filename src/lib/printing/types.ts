@@ -30,6 +30,8 @@ export interface DriverCapabilities {
   headWidthDots: number
   mediaWidthMm: { min: number; max: number }
   mediaLengthMm: { min: number; max: number }
+  /** The labels that come with the printer, assumed to be loaded until the user says otherwise. */
+  suppliedLabel?: LabelSize
   /** Longer labels are possible, but users report failures. */
   safeLengthMm?: number
   /** The first one is the default. */

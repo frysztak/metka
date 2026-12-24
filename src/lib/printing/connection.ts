@@ -16,6 +16,8 @@ import { delay, Listeners, withAbort } from './util'
 /** Pause between status queries (phomymo ble.js queryAll waits 100 ms). */
 const QUERY_DELAY_MS = 60
 
+const toHex = (data: Uint8Array) => Array.from(data, (byte) => byte.toString(16).padStart(2, '0'))
+
 export interface ConnectionSnapshot {
   state: TransportState
   /** The link was lost rather than closed. Reset by the next `connect()`. */
@@ -61,6 +63,17 @@ export interface FinishOptions {
   graceMs?: number
 }
 
+function isSameStatus(a: PrinterStatus, b: PrinterStatus): boolean {
+  const { loadedLabel: labelA, ...restA } = a
+  const { loadedLabel: labelB, ...restB } = b
+  const keys = new Set([...Object.keys(restA), ...Object.keys(restB)]) as Set<keyof typeof restA>
+  return (
+    labelA?.widthMm === labelB?.widthMm &&
+    labelA?.heightMm === labelB?.heightMm &&
+    [...keys].every((key) => restA[key] === restB[key])
+  )
+}
+
 /** What ends a page, which is the same for every label. */
 function getFinish(driver: PrinterDriver): EncodedSegment[] {
   const segments = driver.encode({ bitmap: createBitmap(8, 1), settings: {} })
@@ -94,6 +107,8 @@ export class PrinterConnection {
   #mayBeSwallowed = false
   #finishing: Promise<void> | null = null
   readonly #events = new Listeners<PrinterEvent>()
+  /** The last message of each type, as hex. */
+  readonly #heard = new Map<string, string>()
 
   constructor(transport: Transport, driver: PrinterDriver) {
     this.transport = transport
@@ -116,11 +131,13 @@ export class PrinterConnection {
       )
     })
     transport.onData((data) => {
+      this.#logNews(data)
       for (const event of parser?.push(data) ?? []) {
         if (event.type === 'status') {
           const status = { ...this.#snapshot.status, ...event.status }
           if (this.#coverReportWrong) delete status.coverOpen
-          this.#update({ status })
+          // Most answers to regular questions bring nothing new.
+          if (!isSameStatus(status, this.#snapshot.status)) this.#update({ status })
         }
         this.#events.emit(event)
       }
@@ -363,6 +380,21 @@ export class PrinterConnection {
   /** @internal */
   onEvent(listener: (event: PrinterEvent) => void): Unsubscribe {
     return this.#events.add(listener)
+  }
+
+  /**
+   * What the messages mean is unverified on most printers, so the console (level "Verbose") shows them
+   * when they change. Not while printing, when some printers send flow control all the time.
+   */
+  #logNews(data: Uint8Array): void {
+    // Outside of a page, that is in tests, nobody reads it.
+    if (this.isPrinting || typeof document === 'undefined') return
+    const hex = toHex(data)
+    const type = hex.slice(0, 2).join(' ')
+    const message = hex.join(' ')
+    if (this.#heard.get(type) === message) return
+    this.#heard.set(type, message)
+    console.debug(`${this.driver.name} says: ${message}`)
   }
 
   #update(change: Partial<ConnectionSnapshot>): void {

@@ -31,15 +31,19 @@ const deviceInput = z.object({
   usbSerialNumber: z.string().max(200).nullable().optional(),
 })
 
+const rollSchema = labelDefinitionSchema.pick({
+  shape: true,
+  width: true,
+  height: true,
+  mediaType: true,
+})
+
 /** Omitted properties keep their value. */
 const settingsInput = z.object({
   /** The model, when the user corrects it. */
   driverId: driverIdSchema.optional(),
   driverConfig: driverConfigSchema.nullable().optional(),
-  roll: labelDefinitionSchema
-    .pick({ shape: true, width: true, height: true, mediaType: true })
-    .nullable()
-    .optional(),
+  roll: rollSchema.nullable().optional(),
   density: z.int().min(0).max(1000).nullable().optional(),
   speed: z.enum(printSpeeds).nullable().optional(),
   headAlignment: z.enum(headAlignments).nullable().optional(),
@@ -101,13 +105,19 @@ export const printersRouter = router({
    * given, else by its Bluetooth id, its USB ids, or its Bluetooth name (every browser has its own
    * ids). A recognised printer keeps its name and settings. `separate` always adds a new one, for a
    * second printer with the same name. A new printer gets a number if its name is taken. The first one
-   * becomes the default.
+   * becomes the default. `roll` is only for a new printer.
    */
   upsert: publicProcedure
-    .input(deviceInput.extend({ id: idSchema.optional(), separate: z.boolean().default(false) }))
+    .input(
+      deviceInput.extend({
+        id: idSchema.optional(),
+        separate: z.boolean().default(false),
+        roll: rollSchema.optional(),
+      }),
+    )
     .mutation(({ ctx, input }) =>
       ctx.db.transaction((tx) => {
-        const { id, separate, bluetoothId, name, ...device } = input
+        const { id, separate, bluetoothId, name, roll, ...device } = input
         const saved = tx.select().from(printers).all()
         const existing = id
           ? saved.find((printer) => printer.id === id)
@@ -134,6 +144,7 @@ export const printersRouter = router({
           .insert(printers)
           .values({
             ...device,
+            roll,
             id: createId(),
             name: getFreeName(name, saved),
             nameIsAuto: true,

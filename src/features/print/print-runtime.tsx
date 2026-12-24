@@ -10,6 +10,7 @@ import { usePrinters, usePrintTask } from './use-printers'
 
 const DONE_MS = 6000
 const BATTERY_MS = 8000
+const STATUS_INTERVAL_MS = 5000
 /** For attempts no click has asked for; printers are often switched off. */
 const SILENT_CONNECT_MS = 15_000
 
@@ -19,6 +20,7 @@ const SILENT_CONNECT_MS = 15_000
  */
 export function PrintRuntime() {
   useReconnect()
+  useLiveStatus()
   useTaskToasts()
   return <PrintAnnouncer />
 }
@@ -37,6 +39,21 @@ function useReconnect() {
       .connect(view.printer, { silent: true, signal: AbortSignal.timeout(SILENT_CONNECT_MS) })
       .catch(() => undefined)
   }, [isLoaded, arePrintersLoaded, view, settings.reconnectToLastPrinter])
+}
+
+/** Keeps labels, cover and battery up to date while somebody is looking. */
+function useLiveStatus() {
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.hidden) connections.refreshStatus()
+    }
+    const timer = setInterval(refresh, STATUS_INTERVAL_MS)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
 }
 
 type Phase = 'open' | 'done' | 'cancelled' | null

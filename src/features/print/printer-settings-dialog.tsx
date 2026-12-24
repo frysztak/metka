@@ -37,7 +37,7 @@ import { MediaTypeSelect } from './media-type-select'
 import { getModelGroups } from './model-picker'
 import { printTestLabel, saveSettings } from './printer-actions'
 import { RollSelect } from './roll-select'
-import type { Roll } from './rolls'
+import { type Roll, rollFromSize } from './rolls'
 import { driverRegistry, removePrinter, setDefaultPrinter } from './session'
 import { getModelName, getVendorName } from './printer-names'
 import { TaskLine } from './task-line'
@@ -282,10 +282,13 @@ function ModelField(props: {
   const kind = printer.transport === 'usb' ? 'usb' : 'bluetooth'
   const change = (driverId: string | null) => {
     if (!driverId || driverId === printer.driverId) return
+    const model = driverRegistry.get(driverId)
+    const suppliedLabel = model?.capabilities.suppliedLabel
     // The other settings are on the scale of the previous model.
     void saveSettings(printer, {
       driverId,
-      modelName: driverRegistry.get(driverId)?.name,
+      modelName: model?.name,
+      ...(!printer.roll && suppliedLabel && { roll: rollFromSize(suppliedLabel, null) }),
       driverConfig: null,
       density: null,
       speed: null,

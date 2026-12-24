@@ -3,6 +3,7 @@ import type {
   EncodedSegment,
   EncodeJob,
   HeadAlignment,
+  LabelSize,
   MediaType,
   PrinterDriver,
   PrintSpeed,
@@ -86,6 +87,7 @@ interface MModel {
   /** On the 1-10 scale. */
   defaultDensity?: number
   safeLengthMm?: number
+  suppliedLabel?: LabelSize
 }
 
 /*
@@ -107,6 +109,7 @@ function createMDriver(spec: MModel): PrinterDriver {
     mediaWidthMm: spec.mediaWidthMm,
     mediaLengthMm: { min: 10, max: 300 },
     safeLengthMm: spec.safeLengthMm,
+    suppliedLabel: spec.suppliedLabel,
     mediaTypes: ['gap', 'continuous', 'black-mark'],
     density,
     speeds: ['slow', 'normal', 'fast'],
@@ -181,6 +184,7 @@ export const phomemoM220: PrinterDriver = createMDriver({
   // An M220 owner only gets blank feed beyond 100 mm (phomemo-tools issue 35); another one measured at
   // most 1200 lines, 150 mm, per GS v 0 (issue 13).
   safeLengthMm: 100,
+  suppliedLabel: { widthMm: 40, heightMm: 30 },
 })
 
 export const phomemoM221: PrinterDriver = createMDriver({

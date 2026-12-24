@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import {
   createBitmap,
   createDefaultRegistry,
@@ -15,7 +15,7 @@ import { PrinterConnections, type PrinterInput, type SavedPrinter } from './conn
 function createServer() {
   const rows: SavedPrinter[] = []
   const save = async (input: PrinterInput): Promise<SavedPrinter> => {
-    const { id, bluetoothId, separate: _separate, ...device } = input
+    const { id, bluetoothId, separate: _separate, roll, ...device } = input
     const existing = rows.find((row) => row.id === id)
     const row: SavedPrinter = {
       id: existing?.id ?? `p${rows.length + 1}`,
@@ -25,7 +25,7 @@ function createServer() {
       usbVendorId: null,
       usbProductId: null,
       usbSerialNumber: null,
-      roll: null,
+      roll: roll ?? null,
       density: null,
       speed: null,
       headAlignment: null,
@@ -138,10 +138,45 @@ describe('printer connections', () => {
       name: 'Phomemo M220',
       deviceName: 'Q199E1234567',
       bluetoothIds: ['ble-1'],
+      // What comes with the printer.
+      roll: { shape: 'rect', width: 40, height: 30, mediaType: 'gap' },
     })
     expect(connections.getSnapshot().selectedId).toBe(printer.id)
     await Bun.sleep(300)
     expect(linkOf(printer.id)).toMatchObject({ state: 'connected', status: { batteryPercent: 82 } })
+  })
+
+  test('asking again corrects an old status', async () => {
+    const { connections, linkOf } = setUp()
+    const { device, transports } = createDevice('ble-1')
+    const { id } = await connections.add(device, { driver: phomemoM220 })
+    await Bun.sleep(300)
+    // Out of labels for a moment, and never a word about it being over.
+    transports[0]?.simulateData(0x1a, 0x06, 0x88)
+    expect(linkOf(id)?.status.paperOut).toBe(true)
+    let changes = 0
+    connections.subscribe(() => changes++)
+    connections.refreshStatus()
+    await Bun.sleep(300)
+    expect(linkOf(id)?.status.paperOut).toBe(false)
+    expect(changes).toBe(1)
+    connections.refreshStatus()
+    await Bun.sleep(300)
+    expect(changes).toBe(1)
+  })
+
+  test('does not ask in the middle of an interrupted label', async () => {
+    const { connections } = setUp()
+    const { device, transport } = createPhysical('ble-1')
+    const printer = await connections.add(device, { driver: phomemoM220 })
+    const connection = await connections.connect(printer)
+    await Bun.sleep(300)
+    await interrupt(connection, transport)
+    await connections.connect(printer)
+    const write = spyOn(transport, 'write')
+    connections.refreshStatus()
+    await Bun.sleep(20)
+    expect(write).not.toHaveBeenCalled()
   })
 
   test('connects to the same device again without a chooser', async () => {

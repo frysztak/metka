@@ -187,6 +187,16 @@ describe('printers', () => {
     deviceName: 'M220',
   } as const
 
+  test('the supplied roll is only for a new printer', async () => {
+    const { caller } = setup()
+    const roll = { shape: 'rect', width: 40, height: 30, mediaType: 'gap' } as const
+    const { id } = await caller.printers.upsert({ ...m220, bluetoothId: 'a', roll })
+    await expect((await caller.printers.list())[0]?.roll).toEqual(roll)
+    await caller.printers.updateSettings({ id, roll: { ...roll, width: 50 } })
+    const again = await caller.printers.upsert({ ...m220, bluetoothId: 'a', roll })
+    await expect(again.roll).toEqual({ ...roll, width: 50 })
+  })
+
   test('recognises a printer again and keeps its settings', async () => {
     const { caller } = setup()
     const first = await caller.printers.upsert({ ...m220, bluetoothId: 'chrome' })
