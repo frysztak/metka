@@ -1,4 +1,11 @@
-import { createContext, use, useEffect, useState, useSyncExternalStore } from 'react'
+import {
+  createContext,
+  type PointerEvent,
+  use,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import type { ElementType, LabelElement } from '@/lib/label'
 import type { EditorDialog } from './dialogs/types'
 import { type EditorState, type EditorStore, getDocument, getSelection } from './model/store'
@@ -28,6 +35,21 @@ export function useEditorContext(): EditorContextValue {
 export function useEditor<T>(selector: (state: EditorState) => T): T {
   const { store } = useEditorContext()
   return useSyncExternalStore(store.subscribe, () => selector(store.getState()))
+}
+
+/**
+ * For controls that change the label: shows what `action`, the same as on a click, would do while the
+ * mouse is over the control. Not for actions that do more than edit, see `EditorStore.preview`.
+ */
+export function getHoverPreview(store: EditorStore, action: (() => void) | undefined) {
+  if (!action) return {}
+  return {
+    onPointerEnter: (event: PointerEvent) => {
+      // A finger is only there while it taps.
+      if (event.pointerType !== 'touch') store.preview(action)
+    },
+    onPointerLeave: () => store.preview(null),
+  }
 }
 
 /** Without unfinished gestures, so that dragging does not render the panels again. */

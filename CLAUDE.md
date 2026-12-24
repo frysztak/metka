@@ -62,6 +62,7 @@ TypeScript strict, no `any`, no `!`, no enums (use `as const` unions), named exp
 
 - Guard actions that create or change data synchronously against double activation: `const [runOnce] = useState(createRunOnce)` (`src/components/layout/run-once.ts`), or join a shared promise as in `src/features/editor/save-as-new.ts`. `isPending` alone is too late, it changes with the next render.
 - Touch targets are 44 px for coarse pointers: grow the control (`pointer-coarse:h-11`, see `segmented-control.tsx`), or only its hit area (`pointer-coarse:after:absolute pointer-coarse:after:-inset-2`, see `ui/dialog.tsx`).
+- Controls in the editor that change the label show the result on the canvas before it is chosen: on hover, on the highlighted option of a list, while typing. The controls in `src/features/editor/fields.tsx` do it by themselves (`hasPreview`; `IconButton` has to ask for it); use `getHoverPreview` (`context.ts`) for others. They run the normal action in `store.preview`, so it must do nothing but edit the document. No preview for deleting, duplicating and locking.
 - In the editor, focus must never fall to `body`: `use-focus-fallback.ts` catches removed and disabled elements. Prefer `focusableWhenDisabled` for buttons that are disabled while they work.
 - Placeholders for broken elements (`canvas/draw-placeholders.ts`) belong on the editing canvas only, never in previews, prints or exports.
 

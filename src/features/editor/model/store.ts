@@ -89,6 +89,11 @@ export const getShownDocument = (state: EditorState): LabelDocument =>
 export const getSelection = (state: EditorState): readonly string[] =>
   state.history.present.selection
 
+function isSameCanvas(a: LabelDocument, b: LabelDocument): boolean {
+  const [from, to] = [getCanvasSize(a.label), getCanvasSize(b.label)]
+  return from.width === to.width && from.height === to.height
+}
+
 export class EditorStore {
   #state: EditorState
   #insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -96,8 +101,10 @@ export class EditorStore {
   readonly #options: EditorStoreOptions
   readonly #now: () => number
 
-  /** Number of the last preview asked for. */
-  #preview = 0
+  /** Of the last preview asked for. */
+  #previewId = 0
+  /** While an action is previewed: the document with its edits so far. */
+  #collected: LabelDocument | null = null
 
   /** At first small labels are not blown up to the whole canvas. */
   #isFillingCanvas = false
@@ -145,6 +152,11 @@ export class EditorStore {
 
   /** Every change by the user goes through here. */
   edit(update: (document: LabelDocument) => LabelDocument, options: EditOptions = {}): void {
+    if (this.#collected) {
+      this.#collected = update(this.#collected)
+      return
+    }
+    this.#endPreview()
     const document = this.#options.reflow(update(this.document))
     const existing = new Set(document.elements.map((element) => element.id))
     const selection = (options.selection ?? this.selection).filter((id) => existing.has(id))
@@ -171,6 +183,7 @@ export class EditorStore {
     const scaled = isContinued ? resize.scaled : true
     const label = { ...this.document.label, ...changes }
     this.edit(() => setLabel(base, label, { scaleContent: scaled }))
+    if (this.#collected) return
     this.#set({ resize: { base, result: this.document, scaled } })
   }
 
@@ -179,6 +192,11 @@ export class EditorStore {
     if (!resize || resize.result !== this.document) return
     const { label } = resize.result
     const document = setLabel(resize.base, label, { scaleContent: scaled })
+    if (this.#collected) {
+      this.#collected = document
+      return
+    }
+    this.#endPreview()
     this.#setHistory(amend(this.#state.history, this.#options.reflow(document)))
     this.#set({ resize: { ...resize, result: this.document, scaled } })
   }
@@ -225,8 +243,7 @@ export class EditorStore {
     if (this.document === previous) return
     if (!isSameDocument(previous, this.document)) this.#options.onChange(this.document)
     this.#loadResources()
-    const [before, after] = [getCanvasSize(previous.label), getCanvasSize(this.document.label)]
-    if (before.width !== after.width || before.height !== after.height) this.#refit()
+    if (!isSameCanvas(previous, this.document)) this.#refit()
   }
 
   #loadResources(): void {
@@ -252,6 +269,7 @@ export class EditorStore {
   // Selection
 
   select(ids: readonly string[]): void {
+    this.#endPreview()
     this.#set({ history: select(this.#state.history, ids) })
   }
 
@@ -292,25 +310,56 @@ export class EditorStore {
   }
 
   cancelGesture(): void {
+    this.#endPreview()
     if (this.#state.live || this.#state.marquee) this.#set({ live: null, marquee: null })
   }
 
   /**
-   * Shows a change without making it, as soon as its fonts are there: a fallback font would have
-   * other widths. Only the last one asked for appears. `null` ends it.
+   * Shows what an action would do, without doing it. The action is the one that would run on a click:
+   * while it runs, `edit` only collects the changes. It must not do anything but edit. It appears as
+   * soon as its fonts are there, because a fallback font has other widths. Only the last one asked for
+   * appears. `null` ends it, and so do edits and another selection.
    */
-  preview(update: ((document: LabelDocument) => LabelDocument) | null): void {
-    const id = ++this.#preview
-    if (!update) return this.cancelGesture()
+  preview(action: (() => void) | null): void {
+    this.#endPreview()
+    if (!action) return
+    const id = this.#previewId
     const show = () => {
-      if (id !== this.#preview) return
       const base = this.document
-      this.showGesture({ base, document: update(base), guides: [], kind: 'style' })
+      const document = this.#options.reflow(this.#collect(action))
+      if (isSameDocument(document, base)) return
+      this.#set({ live: { base, document, guides: [], kind: 'style' } })
+      if (!isSameCanvas(document, base)) this.#refit()
     }
-    const loading = this.#options.load(update(this.document))
+    const document = this.#collect(action)
+    const loading = this.#options.load(document)
     if (!loading) return show()
-    // A font that cannot be loaded is not shown.
-    loading.then(show, () => undefined)
+    const showLoaded = () => {
+      if (id !== this.#previewId) return
+      // A font that cannot be loaded is not shown, unless the label has the same problem already.
+      if (this.#options.load(document) && !this.#options.load(this.document)) return
+      show()
+    }
+    loading.then(showLoaded, showLoaded)
+  }
+
+  #endPreview(): void {
+    this.#previewId++
+    const { live } = this.#state
+    if (live?.kind !== 'style') return
+    this.#set({ live: null })
+    if (!isSameCanvas(live.document, this.document)) this.#refit()
+  }
+
+  /** The document as `action` would leave it. */
+  #collect(action: () => void): LabelDocument {
+    this.#collected = this.document
+    try {
+      action()
+      return this.#collected
+    } finally {
+      this.#collected = null
+    }
   }
 
   setMarquee(marquee: Rect | null): void {
@@ -383,7 +432,7 @@ export class EditorStore {
   }
 
   #setView(view: View): void {
-    const label = getCanvasSize(this.document.label)
+    const label = getCanvasSize(getShownDocument(this.#state).label)
     this.#set({ view: clampView(view, label, this.#state.canvasSize) })
   }
 
@@ -391,7 +440,7 @@ export class EditorStore {
     const { canvasSize, autoFit, view } = this.#state
     if (canvasSize.width === 0) return
     if (!autoFit) return this.#setView(view)
-    const label = getCanvasSize(this.document.label)
+    const label = getCanvasSize(getShownDocument(this.#state).label)
     const maxScale = this.#isFillingCanvas ? undefined : getInitialMaxScale(label)
     this.#set({ view: fitView(label, canvasSize, this.#insets, maxScale) })
   }

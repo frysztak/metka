@@ -31,8 +31,17 @@ import { getMediaTypeName, getSizeName } from '@/lib/label/names'
 import { trpc } from '@/lib/trpc'
 import { useSettings } from '@/lib/use-settings'
 import { m } from '@/paraglide/messages'
-import { useDocument, useEditor, useEditorContext } from '../context'
-import { ChoiceField, Field, Group, LengthInput, Segments, SwitchField } from '../fields'
+import { getHoverPreview, useDocument, useEditor, useEditorContext } from '../context'
+import {
+  ChoiceField,
+  CORNER_RADII,
+  Field,
+  Group,
+  LengthInput,
+  LINE_WIDTHS,
+  Segments,
+  SwitchField,
+} from '../fields'
 import { getDocument } from '../model/store'
 
 const isSameMedia = (a: LabelDefinition, b: LabelDefinition) =>
@@ -73,7 +82,13 @@ export function SizeField() {
     sizes: readonly { id: string; name: string | null; label: LabelDefinition }[],
   ) =>
     sizes.map((size) => (
-      <DropdownMenuRadioItem key={size.id} value={size.id} closeOnClick className="max-lg:min-h-11">
+      <DropdownMenuRadioItem
+        key={size.id}
+        value={size.id}
+        closeOnClick
+        className="max-lg:min-h-11"
+        {...getHoverPreview(store, () => choose(size.id))}
+      >
         {size.name ?? getSizeName(size.label, units)}
         {size.name && (
           <span className="text-muted-foreground">{getSizeName(size.label, units)}</span>
@@ -83,7 +98,7 @@ export function SizeField() {
 
   return (
     <Field label={m.editor_size()} htmlFor={id}>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(isOpen) => !isOpen && store.preview(null)}>
         <DropdownMenuTrigger
           render={
             <Button
@@ -188,6 +203,7 @@ function BorderFields() {
               value={border.offset}
               min={0}
               max={Math.min(RANGES.borderOffset[1], Math.max(0, halfSide - border.thickness))}
+              suggestions={[0, 0.5, 1, 1.5, 2, 3, 4, 5]}
               onChange={(offset) => change({ ...border, offset })}
             />
           </Field>
@@ -197,6 +213,7 @@ function BorderFields() {
               value={border.thickness}
               min={minThickness}
               max={Math.min(maxThickness, Math.max(minThickness, halfSide - border.offset))}
+              suggestions={LINE_WIDTHS}
               onChange={(thickness) => change({ ...border, thickness })}
             />
           </Field>
@@ -244,6 +261,7 @@ export function LabelProperties() {
             value={label.safeMargin}
             min={0}
             max={Math.min(50, shortSide / 2)}
+            suggestions={[0, 0.5, 1, 1.5, 2, 3, 4, 5]}
             onChange={(safeMargin) => change({ safeMargin })}
           />
         </Field>
@@ -254,6 +272,7 @@ export function LabelProperties() {
               value={label.cornerRadius}
               min={0}
               max={Math.min(50, shortSide / 2)}
+              suggestions={CORNER_RADII}
               onChange={(cornerRadius) => change({ cornerRadius })}
             />
           </Field>

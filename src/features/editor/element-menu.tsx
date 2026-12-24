@@ -18,6 +18,7 @@ import {
   SquareDashedMousePointerIcon,
   Trash2Icon,
 } from 'lucide-react'
+import { useEffect } from 'react'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -34,6 +35,7 @@ import {
   toggleLocked,
 } from './commands'
 import {
+  getHoverPreview,
   useDocument,
   useEditor,
   useEditorContext,
@@ -49,14 +51,19 @@ function Item(props: {
   onClick: () => void
   disabled?: boolean
   variant?: 'destructive'
+  /** The click is shown on the canvas in advance. */
+  hasPreview?: boolean
 }) {
   const { icon: Icon, shortcut } = props
+  const { store } = useEditorContext()
+  const hasPreview = props.hasPreview && !props.disabled
   return (
     <DropdownMenuItem
       onClick={props.onClick}
       disabled={props.disabled}
       variant={props.variant}
       className="max-lg:min-h-11"
+      {...getHoverPreview(store, hasPreview ? props.onClick : undefined)}
     >
       <Icon strokeWidth={1.75} />
       {props.label}
@@ -77,6 +84,8 @@ export function ElementMenuItems() {
   const isMultiSelect = useEditor((state) => state.multiSelect)
   const isTouch = useMediaQuery('(pointer: coarse)')
   const [first] = selected
+  // A menu closed by a key is gone without the mouse having left it.
+  useEffect(() => () => store.preview(null), [store])
 
   const paste = (
     <Item
@@ -155,28 +164,33 @@ export function ElementMenuItems() {
         icon={BringToFrontIcon}
         label={m.editor_bring_forward()}
         shortcut="forward"
+        hasPreview
         onClick={() => reorderSelected(store, 'forward')}
       />
       <Item
         icon={SendToBackIcon}
         label={m.editor_send_backward()}
         shortcut="backward"
+        hasPreview
         onClick={() => reorderSelected(store, 'backward')}
       />
       <Item
         icon={ArrowUpToLineIcon}
         label={m.editor_bring_to_front()}
+        hasPreview
         onClick={() => reorderSelected(store, 'front')}
       />
       <Item
         icon={ArrowDownToLineIcon}
         label={m.editor_send_to_back()}
+        hasPreview
         onClick={() => reorderSelected(store, 'back')}
       />
       <Item
         icon={RotateCwIcon}
         label={m.editor_rotate_90()}
         disabled={isLocked}
+        hasPreview
         onClick={() => rotateSelected(store)}
       />
       <DropdownMenuSeparator />
@@ -189,6 +203,7 @@ export function ElementMenuItems() {
       <Item
         icon={isHidden ? EyeIcon : EyeOffIcon}
         label={isHidden ? m.editor_show() : m.editor_hide()}
+        hasPreview
         onClick={() => toggleHidden(store)}
       />
       <Item

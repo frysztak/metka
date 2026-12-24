@@ -190,19 +190,11 @@ export function patchText(
   options: { join?: boolean } = {},
 ): void {
   const key = options.join ? `${Object.keys(patch).join()}:${ids.join()}` : undefined
-  store.edit((document) => getPatchedText(document, ids, patch), { key })
-}
-
-const getPatchedText = (document: LabelDocument, ids: readonly string[], patch: ElementPatch) =>
-  followTextHeight(document, patchElements(document, ids, patch), ids, canvasMeasurer)
-
-/** Shows on the canvas what `patchText` would do, without saving it. `null` ends that. */
-export function previewText(
-  store: EditorStore,
-  ids: readonly string[],
-  patch: ElementPatch | null,
-): void {
-  store.preview(patch && ((document) => getPatchedText(document, ids, patch)))
+  store.edit(
+    (document) =>
+      followTextHeight(document, patchElements(document, ids, patch), ids, canvasMeasurer),
+    { key },
+  )
 }
 
 /** Sets the box itself, before its rotation. */

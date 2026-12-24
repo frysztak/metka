@@ -34,9 +34,11 @@ import { patchText, setRect } from '../commands'
 import { useEditor, useEditorContext } from '../context'
 import {
   ChoiceField,
+  CORNER_RADII,
   Field,
   Group,
   LengthInput,
+  LINE_WIDTHS,
   PlainNumberInput,
   Segments,
   SwitchField,
@@ -241,6 +243,7 @@ function DateFields({ element }: { element: DateElement }) {
             value={element.offsetDays}
             min={-36_500}
             max={36_500}
+            suggestions={[0, 1, 2, 3, 5, 7, 14, 30, 60, 90, 180, 365]}
             onChange={(offsetDays) => change({ offsetDays })}
           />
         </Field>
@@ -412,6 +415,7 @@ function ShapeFields({ element }: { element: ShapeElement }) {
             value={element.strokeWidth}
             min={0}
             max={50}
+            suggestions={[0, ...LINE_WIDTHS]}
             onChange={(strokeWidth) => patch({ strokeWidth })}
           />
         </Field>
@@ -422,6 +426,7 @@ function ShapeFields({ element }: { element: ShapeElement }) {
               value={element.cornerRadius}
               min={0}
               max={250}
+              suggestions={CORNER_RADII}
               onChange={(cornerRadius) => patch({ cornerRadius })}
             />
           </Field>
@@ -469,6 +474,7 @@ function IconFields({ element }: { element: IconElement }) {
           min={0.5}
           max={4}
           step={0.25}
+          suggestions={[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4]}
           onChange={(strokeWidth) => patch({ strokeWidth })}
         />
       </Field>
@@ -498,6 +504,7 @@ function LineFields({ element }: { element: LineElement }) {
           value={element.height}
           min={0.1}
           max={50}
+          suggestions={LINE_WIDTHS}
           // Around the middle, so that the line stays where it is.
           onChange={(height) =>
             setRect(store, element, { height, y: element.y + (element.height - height) / 2 })

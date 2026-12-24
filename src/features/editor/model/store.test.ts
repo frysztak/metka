@@ -36,6 +36,9 @@ function open(options: Partial<EditorStoreOptions> = {}) {
 }
 const widthOf = (document: LabelDocument, id: string) => getElement(document, id)?.width ?? 0
 
+const moveTo = (store: EditorStore, x: number) => () => store.patch(['shape'], { x })
+const shownX = (store: EditorStore) => getElement(getShownDocument(store.getState()), 'shape')?.x
+
 describe('editor store', () => {
   test('text boxes follow what is typed, as one step that is saved', () => {
     const { store, saved } = open()
@@ -86,39 +89,85 @@ describe('editor store', () => {
     expect(getElement(getShownDocument(store.getState()), 'qr')).toBeDefined()
   })
 
-  test('a preview waits for its font, and only the last one appears', async () => {
-    const loads: PromiseWithResolvers<void>[] = []
-    const { store, saved } = open({
-      load: () => {
-        const load = Promise.withResolvers<void>()
-        loads.push(load)
-        return load.promise
-      },
+  describe('preview', () => {
+    test('shows what an action would do without doing it', () => {
+      const { store, saved } = open()
+      store.preview(moveTo(store, 1))
+      store.preview(moveTo(store, 2))
+      expect(shownX(store)).toBe(2)
+      expect(store.document).toBe(start)
+      store.preview(null)
+      expect(shownX(store)).toBe(20)
+      expect(store.getState().history.past).toHaveLength(0)
+      expect(saved).toHaveLength(0)
     })
-    const preview = (x: number) =>
-      store.preview((document) => patchElements(document, 'shape', { x }))
-    const shownX = () => getElement(getShownDocument(store.getState()), 'shape')?.x
-    const settle = async (index: number, isLoaded = true) => {
-      if (isLoaded) loads[index]?.resolve()
-      else loads[index]?.reject(new Error('offline'))
-      await Bun.sleep(0)
-    }
-    preview(1)
-    preview(2)
-    expect(shownX()).toBe(20)
-    await settle(1)
-    expect(shownX()).toBe(2)
-    await settle(0)
-    expect(shownX()).toBe(2)
 
-    preview(3)
-    store.preview(null)
-    await settle(2)
-    expect(shownX()).toBe(20)
-    preview(4)
-    await settle(3, false)
-    expect(shownX()).toBe(20)
-    expect(saved).toHaveLength(0)
+    test('ends with an edit, another selection or undoing', () => {
+      const { store } = open()
+      store.preview(moveTo(store, 1))
+      store.patch(['shape'], { x: 3 })
+      expect(shownX(store)).toBe(3)
+      expect(store.getState().history.past).toHaveLength(1)
+      store.preview(moveTo(store, 1))
+      store.select(['text'])
+      expect(shownX(store)).toBe(3)
+      store.preview(moveTo(store, 1))
+      store.undo()
+      expect(shownX(store)).toBe(20)
+    })
+
+    test('another size is fitted into the canvas and leaves no trace', () => {
+      const { store } = open()
+      store.zoomToFit()
+      const before = store.getState()
+      store.preview(() => store.resizeLabel({ width: 100, height: 150 }))
+      expect(store.getState().view.scale).toBeLessThan(before.view.scale)
+      store.preview(null)
+      expect(store.getState().view).toEqual(before.view)
+      expect(store.getState().resize).toBeNull()
+
+      store.resizeLabel({ width: 25, height: 15 })
+      const resized = store.document
+      store.preview(() => store.setContentScaled(false))
+      expect(shownX(store)).not.toBe(getElement(resized, 'shape')?.x)
+      store.preview(null)
+      expect(store.document).toBe(resized)
+      expect(store.getState().resize?.scaled).toBe(true)
+    })
+
+    test('waits for its font, and only the last one appears', async () => {
+      const loads: PromiseWithResolvers<void>[] = []
+      const missing = new Set([1, 2, 3, 4])
+      const { store } = open({
+        load: (document) => {
+          if (!missing.has(getElement(document, 'shape')?.x ?? 0)) return null
+          const load = Promise.withResolvers<void>()
+          loads.push(load)
+          return load.promise
+        },
+      })
+      const settle = async (index: number, loaded?: number) => {
+        if (loaded !== undefined) missing.delete(loaded)
+        loads[index]?.resolve()
+        await Bun.sleep(0)
+      }
+      store.preview(moveTo(store, 1))
+      store.preview(moveTo(store, 2))
+      expect(shownX(store)).toBe(20)
+      await settle(1, 2)
+      expect(shownX(store)).toBe(2)
+      await settle(0, 1)
+      expect(shownX(store)).toBe(2)
+
+      store.preview(moveTo(store, 3))
+      store.preview(null)
+      await settle(2, 3)
+      expect(shownX(store)).toBe(20)
+      // It cannot be loaded.
+      store.preview(moveTo(store, 4))
+      await settle(3)
+      expect(shownX(store)).toBe(20)
+    })
   })
 
   test('switching the orientation back and forth restores the content', () => {

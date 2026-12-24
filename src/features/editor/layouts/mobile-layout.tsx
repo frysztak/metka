@@ -471,11 +471,13 @@ function LabelSheet(props: Pick<HeaderProps, 'label' | 'canSave'> & { onClose: (
       <div className="flex flex-col">
         <SwitchField
           label={m.editor_grid()}
+          hasPreview={false}
           checked={showGrid}
           onChange={(checked) => store.setShowGrid(checked)}
         />
         <SwitchField
           label={m.editor_preview()}
+          hasPreview={false}
           checked={isPreview}
           onChange={(checked) => store.setPreview(checked)}
         />

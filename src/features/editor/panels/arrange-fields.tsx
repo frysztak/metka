@@ -25,7 +25,7 @@ import {
 import { m } from '@/paraglide/messages'
 import { alignSelected, distributeSelected, getVisibleRange, setVisibleRect } from '../commands'
 import { useEditor, useEditorContext } from '../context'
-import { Group, IconButton, InsetLengthInput, PlainNumberInput } from '../fields'
+import { getCaptionId, Group, IconButton, InsetLengthInput, PlainNumberInput } from '../fields'
 import { getShared } from '../model/shared'
 import { type EditorState, getShownDocument } from '../model/store'
 
@@ -135,6 +135,7 @@ export function AlignFields({ target }: { target: 'label' | 'selection' }) {
             icon={alignmentButtons[alignment].icon}
             label={alignmentButtons[alignment].label()}
             className={arrangeButton}
+            hasPreview
             onClick={() => alignSelected(store, alignment, target)}
           />
         ))}
@@ -153,6 +154,7 @@ export function DistributeFields() {
           icon={AlignHorizontalSpaceAroundIcon}
           label={m.editor_distribute_x()}
           className={arrangeButton}
+          hasPreview
           onClick={() => distributeSelected(store, 'x')}
         />
         <IconButton
@@ -160,6 +162,7 @@ export function DistributeFields() {
           icon={AlignVerticalSpaceAroundIcon}
           label={m.editor_distribute_y()}
           className={arrangeButton}
+          hasPreview
           onClick={() => distributeSelected(store, 'y')}
         />
       </fieldset>
@@ -177,7 +180,7 @@ export function RotationField({ elements }: { elements: readonly LabelElement[] 
   const ids = elements.map((element) => element.id)
   return (
     <div className="flex items-center justify-between gap-3">
-      <label htmlFor={htmlId} className="text-[13px] font-medium">
+      <label id={getCaptionId(htmlId)} htmlFor={htmlId} className="text-[13px] font-medium">
         {m.editor_rotation()}
       </label>
       <PlainNumberInput
@@ -188,7 +191,8 @@ export function RotationField({ elements }: { elements: readonly LabelElement[] 
         onChange={(degrees) =>
           store.edit((document) => rotateElements(document, ids, normalizeRotation(degrees)))
         }
-        className="h-8 w-18 rounded-sm font-mono md:text-[13px]"
+        suggestions={[0, 45, 90, 135, 180, 225, 270, 315]}
+        className="h-8 w-25 rounded-sm font-mono md:text-[13px]"
       />
     </div>
   )

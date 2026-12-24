@@ -14,10 +14,11 @@ import { clampElement } from '@/lib/label/limits'
 import { m } from '@/paraglide/messages'
 import {
   addElementOfType,
+  alignSelected,
   duplicateSelected,
   getVisibleRange,
   patchText,
-  previewText,
+  rotateSelected,
   setVisibleRect,
 } from './commands'
 import { EditorStore, getShownDocument } from './model/store'
@@ -130,23 +131,17 @@ test('the ends of the range of a rotated element can be reached and read back', 
   }
 })
 
-test('pointing at a font size shows it, only choosing it is a step', () => {
-  const store = open([createElement('text', { id: 'a', fontSize: 12 })])
-  const sizes = () =>
-    [store.document, getShownDocument(store.getState())].map((document) => {
-      const element = getElement(document, 'a')
-      return element?.type === 'text' ? element.fontSize : null
-    })
-  previewText(store, ['a'], { fontSize: 20 })
-  previewText(store, ['a'], { fontSize: 24 })
-  expect(sizes()).toEqual([12, 24])
-  previewText(store, ['a'], null)
-  expect(sizes()).toEqual([12, 12])
+test('commands can be previewed', () => {
+  const store = open([createElement('shape', { id: 'a', x: 20, y: 10, width: 5, height: 5 })])
+  store.select(['a'])
+  const shown = () => getElement(getShownDocument(store.getState()), 'a')
+  store.preview(() => alignSelected(store, 'left', 'label'))
+  expect(shown()?.x).toBe(2)
+  store.preview(() => rotateSelected(store))
+  expect(shown()).toMatchObject({ x: 20, rotation: 90 })
+  store.preview(() => patchText(store, ['a'], { strokeWidth: 2 }))
+  expect(shown()).toMatchObject({ rotation: 0, strokeWidth: 2 })
+  store.preview(null)
+  expect(getShownDocument(store.getState())).toBe(store.document)
   expect(store.getState().history.past).toHaveLength(0)
-
-  previewText(store, ['a'], { fontSize: 24 })
-  patchText(store, ['a'], { fontSize: 24 })
-  previewText(store, ['a'], null)
-  expect(sizes()).toEqual([24, 24])
-  expect(store.getState().history.past).toHaveLength(1)
 })

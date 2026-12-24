@@ -67,12 +67,14 @@ export function SelectionToolbar() {
         icon={RotateCwIcon}
         label={m.editor_rotate_90()}
         disabled={isLocked}
+        hasPreview
         onClick={() => rotateSelected(store)}
       />
       <IconButton
         icon={Layers2Icon}
         label={m.editor_bring_forward()}
         shortcut="forward"
+        hasPreview
         onClick={() => reorderSelected(store, 'forward')}
       />
       <IconButton
@@ -130,6 +132,7 @@ export function MobileSelectionToolbar() {
         label={m.editor_rotate_90()}
         className={button}
         disabled={isLocked || selected.length === 0}
+        hasPreview
         onClick={() => rotateSelected(store)}
       />
       <IconButton

@@ -186,6 +186,7 @@ function LockField({ elements }: { elements: readonly LabelElement[] }) {
   return (
     <SwitchField
       label={m.editor_locked()}
+      hasPreview={false}
       checked={getShared(elements, 'locked')}
       onChange={(locked) =>
         store.patch(
