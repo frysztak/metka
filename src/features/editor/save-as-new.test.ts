@@ -42,7 +42,7 @@ test('changes made while the new label is created are in it as well', async () =
 test('a second attempt after a failure does not create a second label', async () => {
   const { api, calls, getDocument } = setUp([version()], 1)
   const copier = new LabelCopier(api)
-  expect(copier.save('Rice', getDocument)).rejects.toThrow('offline')
+  await expect(copier.save('Rice', getDocument)).rejects.toThrow('offline')
   await Bun.sleep(1)
   await copier.save('Rice', getDocument)
   expect(calls.map(([name]) => name)).toEqual(['create', 'update 1'])

@@ -4,18 +4,17 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#build/assets": "./dist/assets.gen.js",
-    "#build/server": "./dist/server/server.js"
+    "#build/assets": "./dist/assets.gen.js"
   },
   "scripts": {
     "dev": "bun --bun vite dev",
     "build": "bun run scripts/build.ts",
     "start": "./dist/metka",
-    "lint": "oxlint --deny-warnings",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
+    "lint": "bun lint --deny-warnings",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
     "typecheck": "bun run i18n && tsc --noEmit",
-    "test": "bun run i18n && bun test",
+    "test": "bun run i18n && bun test --define import.meta.env.DEV=false",
     "db:generate": "bun run scripts/embed-migrations.ts",
     "icons": "bun run scripts/generate-icons.ts",
     "i18n": "bun run scripts/compile-i18n.ts"
@@ -72,7 +71,7 @@
     "@inlang/paraglide-js": "^3.5.1",
     "@inlang/plugin-message-format": "^4.6.4",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/w3c-web-usb": "^1.0.14",
@@ -80,13 +79,11 @@
     "@vitejs/plugin-react": "^6.4.0",
     "drizzle-kit": "^0.31.11",
     "oxc-transform-react": "^0.164.0",
-    "oxfmt": "^0.84.0",
-    "oxlint": "^1.99.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "workbox-build": "^7.4.1",
     "zxing-wasm": "^3.1.9"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.5.0"
 }

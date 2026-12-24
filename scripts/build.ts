@@ -55,9 +55,9 @@ const { count, size, warnings } = await generateSW({
 for (const warning of warnings) console.warn(`[sw] ${warning}`)
 console.log(`[sw] precaching ${count} files, ${(size / 1024).toFixed(0)} KiB`)
 
-// Each client file becomes a `type: "file"` import, which `--compile` embeds into the binary. Text is
-// embedded in compressed form as well, so that nothing has to be compressed while serving. Browsers
-// accept Brotli only over HTTPS and on localhost, hence gzip too.
+// Each client file becomes a `type: "file"` import, which `bun compile` embeds into the binary. Text
+// is embedded in compressed form as well, so that nothing has to be compressed while serving.
+// Browsers accept Brotli only over HTTPS and on localhost, hence gzip too.
 const COMPRESSIBLE = /\.(?:css|html|js|json|svg|webmanifest)$/
 const compressors = {
   br: (data: Buffer) =>
@@ -100,9 +100,10 @@ await Bun.write(
   ].join('\n'),
 )
 
-// Bytecode: the server is parsed at build time. The container health check starts this executable
-// every 30 seconds, so start-up time is paid again and again. Needs `--format=esm` for top-level await.
-await $`bun build --compile --minify --sourcemap --bytecode --format=esm --no-compile-autoload-bunfig --define process.env.NODE_ENV='"production"' ${join(root, 'server/main.ts')} --outfile ${outfile}`.cwd(
+// Machine code instead of JavaScript, without the parts of Bun that the server does not use. Code
+// from strings would keep nearly all of them, hence `strict`; zod does without it. If the executable
+// grows, `--explain=trim` tells why. `.env` would not be read by default.
+await $`bun compile --trim --minify --disallow-code-generation-from-strings=strict --compile-autoload-dotenv --define process.env.NODE_ENV='"production"' ${join(root, 'server/main.ts')} --outfile ${outfile}`.cwd(
   root,
 )
 console.log(`[bin] ${outfile} ${(Bun.file(outfile).size / 1024 / 1024).toFixed(1)} MiB`)

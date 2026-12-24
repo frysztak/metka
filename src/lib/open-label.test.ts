@@ -62,16 +62,16 @@ describe('opening a label', () => {
   })
 
   test('fails in time without a copy', async () => {
-    expect(open({})).rejects.toBeInstanceOf(TimeoutError)
-    expect(open({ ping: async () => 'ok' })).rejects.toBeInstanceOf(TimeoutError)
-    expect(open({ ask: refuse })).rejects.toThrow('no connection')
+    await expect(open({})).rejects.toBeInstanceOf(TimeoutError)
+    await expect(open({ ping: async () => 'ok' })).rejects.toBeInstanceOf(TimeoutError)
+    await expect(open({ ask: refuse })).rejects.toThrow('no connection')
   })
 
   test('does not open a copy of a label that is gone', async () => {
     const ask = async () => {
       throw GONE
     }
-    expect(open({ ...copy(3), ask })).rejects.toBe(GONE)
+    await expect(open({ ...copy(3), ask })).rejects.toBe(GONE)
   })
 })
 
@@ -86,7 +86,7 @@ test('a request that is given up is told so', async () => {
   const outer = new AbortController()
   const waiting = withTimeout(1000, never, outer.signal)
   outer.abort()
-  expect(waiting).rejects.toThrow('Aborted')
+  await expect(waiting).rejects.toThrow('Aborted')
 })
 
 test('what happens to an opened copy once the server answers', () => {

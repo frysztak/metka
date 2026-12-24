@@ -2,7 +2,7 @@
 
 Self-hosted label maker for thermal printers. Single tenant, no accounts. The server's SQLite database is the only source of truth; writes need the server, reads fall back to the service worker cache.
 
-Stack: TanStack Start (SPA mode), React 19 + React Compiler, tRPC 11 + TanStack Query, Drizzle + `bun:sqlite`, shadcn/ui on Base UI, Tailwind 4, Paraglide (en, pl), oxlint/oxfmt, Bun. Use Bun only (`bun add`, `bunx`), never npm/pnpm/yarn.
+Stack: TanStack Start (SPA mode), React 19 + React Compiler, tRPC 11 + TanStack Query, Drizzle + `bun:sqlite`, shadcn/ui on Base UI, Tailwind 4, Paraglide (en, pl), `bun lint`/`bun fmt` (configs: `.oxlintrc.json`, `.oxfmtrc.json`), Bun 1.5. Use Bun only (`bun add`, `bunx`), never npm/pnpm/yarn.
 
 ## Commands
 
@@ -84,6 +84,9 @@ TypeScript strict, no `any`, no `!`, no enums (use `as const` unions), named exp
 - The service worker exists only in production builds. A new version waits until the user accepts the toast, so an old build keeps being served. Between builds, clear the site data, accept the toast or use a fresh profile.
 - Check canvas work with a screenshot, too: reading pixels back can hide compositing bugs.
 - `bun:sqlite` needs the Bun runtime, hence `bun --bun vite`.
+- The executable is made by `bun compile --trim`. An API of Bun that was trimmed fails only when it is called (`ERR_FEATURE_REMOVED`), and `bun test` cannot notice: after changes to the server or its dependencies, try `dist/metka` itself. `eval` and `new Function` throw in it.
+- `server/main.ts` calls the tRPC handler directly, not the server bundle of TanStack Start, because React and the router in it keep `--trim` from removing much. Server functions and other server routes therefore do not exist in production.
+- Run tests with `bun run test <file>`, not `bun test`: Bun sets `import.meta.env.DEV` in tests, the script turns it off.
 - Foreign keys are off while migrating and on afterwards. Drizzle's own `migrate()` is not used, because the SQL files do not exist next to the binary.
 - Keep `outputStructure` in `paraglide.config.ts`; the default breaks a running dev server whenever a build runs.
 - In a new worktree or clone, `src/paraglide` is missing until `bun run i18n`.

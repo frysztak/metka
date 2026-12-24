@@ -3,10 +3,7 @@ import { createGuard, secure } from '@/server/http/guard'
 
 const guard = createGuard()
 
-/** The dev server has only this; in production `server/app.ts` checks requests for files too. */
+/** For the dev server and for prerendering the shell. In production, `server/app.ts` answers. */
 export default createServerEntry({
   fetch: async (request) => guard(request) ?? secure(await handler.fetch(request)),
 })
-
-/** Used by `server/main.ts` to migrate on start and to close the database on shutdown. */
-export { closeDb, getDb } from '@/server/db/client'

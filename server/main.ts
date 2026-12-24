@@ -1,6 +1,8 @@
 /** Production entry point, compiled into the standalone binary. Requests are handled in app.ts. */
 import { assets } from '#build/assets'
-import start, { closeDb, getDb } from '#build/server'
+import { closeDb, getDb } from '@/server/db/client'
+import { StartupError } from '@/server/startup-error'
+import { createTrpcHandler } from '@/server/trpc/handler'
 import { createApp } from './app'
 import { loadTls } from './tls'
 
@@ -21,9 +23,7 @@ try {
   if (certFile && keyFile) tls = loadTls(certFile, keyFile)
   getDb()
 } catch (error) {
-  // By name, because the server bundle has a class of its own.
-  const isExplained = error instanceof Error && error.name === 'StartupError'
-  console.error(isExplained ? error.message : error)
+  console.error(error instanceof StartupError ? error.message : error)
   process.exit(1)
 }
 
@@ -32,7 +32,9 @@ const server = Bun.serve({
   tls,
   ...createApp({
     assets,
-    api: (request) => start.fetch(request),
+    // Not the server bundle of TanStack Start: it is only needed to prerender the shell, and React
+    // and the router in it keep `--trim` from removing anything.
+    api: createTrpcHandler(getDb),
     allowedHosts: process.env.METKA_ALLOWED_HOSTS,
   }),
 })

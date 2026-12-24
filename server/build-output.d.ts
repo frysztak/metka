@@ -3,7 +3,3 @@ declare module '#build/assets' {
   /** Request path to embedded file. */
   export const assets: ReadonlyMap<string, import('./app').Asset>
 }
-
-declare module '#build/server' {
-  export { closeDb, default, getDb } from '@/server'
-}

@@ -48,7 +48,7 @@ function IconGrid(
     searchRef: RefObject<HTMLInputElement | null>
   },
 ) {
-  const { current, onPick } = props
+  const { searchRef, current, onPick } = props
   const [search, setSearch] = useState('')
   const groups = iconGroups
     .map((group) => ({
@@ -62,7 +62,7 @@ function IconGrid(
   return (
     <div className="flex flex-col gap-4 px-6 py-5">
       <Input
-        ref={props.searchRef}
+        ref={searchRef}
         type="search"
         value={search}
         placeholder={m.editor_icons_search()}
