@@ -40,6 +40,8 @@ export interface DriverCapabilities {
   speeds: readonly PrintSpeed[]
   defaultSpeed: PrintSpeed | null
   headAlignment: HeadAlignment
+  /** Seen on a real printer, so the user is not bothered with it. Otherwise it is a prominent setting. */
+  isHeadAlignmentKnown?: boolean
   /** Clockwise rotation applied before printing (tape printers feed along the label's long side). */
   rotation: Rotation
   reports: {

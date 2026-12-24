@@ -107,11 +107,11 @@ describe('Phomemo M family', () => {
 
   test('M220 pads to the full head, M110 sends the label width', () => {
     const label = pattern(320, 10)
-    const centered = prepareBitmap(label, phomemoM220.capabilities)
-    expect([centered.width, centered.stride]).toEqual([576, 72])
-    expect(getDot(centered, 128, 0)).toBe(true)
-    const right = prepareBitmap(label, phomemoM220.capabilities, { headAlignment: 'right' })
+    const right = prepareBitmap(label, phomemoM220.capabilities)
+    expect([right.width, right.stride]).toEqual([576, 72])
     expect(getDot(right, 256, 0)).toBe(true)
+    const centered = prepareBitmap(label, phomemoM220.capabilities, { headAlignment: 'center' })
+    expect(getDot(centered, 128, 0)).toBe(true)
     expect(prepareBitmap(label, phomemoM110.capabilities).width).toBe(320)
   })
 })
@@ -356,6 +356,19 @@ describe('registry', () => {
     })
     expect(m02[0]).toMatchObject({ driver: { id: 'phomemo-m02' }, confidence: 'model' })
     expect(registry.match({ kind: 'usb', vendorId: 1, productId: 2, classCodes: [3] })).toEqual([])
+  })
+
+  const usbModels = (model: string, vendorId = 0x0483) =>
+    registry
+      .match({ kind: 'usb', vendorId, productId: 0x5740, classCodes: [7], model })
+      .filter(({ confidence }) => confidence === 'model')
+      .map(({ driver }) => driver.id)
+
+  test('USB: the reported model decides, but only among drivers for that device', () => {
+    expect(usbModels('M220')).toEqual(['phomemo-m220'])
+    expect(usbModels('m110s')).toEqual(['phomemo-m110'])
+    expect(usbModels('M2200')).toEqual([])
+    expect(usbModels('M220', 0x1234)).toEqual([])
   })
 
   test('chooser options', () => {

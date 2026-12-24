@@ -14,7 +14,7 @@ import {
 } from './transport/support'
 import type { Transport } from './transport/transport'
 import { WebBluetoothTransport } from './transport/web-bluetooth'
-import { usbDeviceId, WebUsbTransport } from './transport/web-usb'
+import { readUsbModel, usbDeviceId, WebUsbTransport } from './transport/web-usb'
 
 /** A device the user has given this site access to. */
 export interface DiscoveredPrinter {
@@ -27,6 +27,11 @@ export interface DiscoveredPrinter {
   certain: boolean
   /** Only for USB devices. */
   usb: { vendorId: number; productId: number; serialNumber: string | null } | null
+  /**
+   * Asks the device for its model, if it can be asked. Returns it with better `matches`, or as it was if
+   * the answer does not help. Rejects if the device cannot be opened.
+   */
+  identify?(signal: AbortSignal): Promise<DiscoveredPrinter>
   /** Any driver can be passed, not only a matching one. */
   createTransport(driver: PrinterDriver): Transport
 }
@@ -59,7 +64,7 @@ function fromBluetooth(registry: DriverRegistry, device: BluetoothDevice): Disco
   })
 }
 
-function fromUsb(registry: DriverRegistry, device: USBDevice): DiscoveredPrinter {
+function fromUsb(registry: DriverRegistry, device: USBDevice, model?: string): DiscoveredPrinter {
   const classCodes = device.configurations.flatMap((configuration) =>
     configuration.interfaces.flatMap((item) =>
       item.alternates.map((alternate) => alternate.interfaceClass),
@@ -67,9 +72,9 @@ function fromUsb(registry: DriverRegistry, device: USBDevice): DiscoveredPrinter
   )
   const { vendorId, productId } = device
   const name = device.productName ?? undefined
-  return describe(
+  const printer = describe(
     registry,
-    { kind: 'usb', name, vendorId, productId, classCodes },
+    { kind: 'usb', name, vendorId, productId, classCodes, model },
     usbDeviceId(device),
     { vendorId, productId, serialNumber: device.serialNumber ?? null },
     (driver) => {
@@ -78,6 +83,13 @@ function fromUsb(registry: DriverRegistry, device: USBDevice): DiscoveredPrinter
       return new WebUsbTransport(device, driver.usb)
     },
   )
+  return {
+    ...printer,
+    identify: async (signal) => {
+      const answer = await readUsbModel(device, signal)
+      return answer ? fromUsb(registry, device, answer) : printer
+    },
+  }
 }
 
 /** Opens the browser's Bluetooth chooser. Must be called from a click handler. */

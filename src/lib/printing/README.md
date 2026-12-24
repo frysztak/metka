@@ -3,7 +3,7 @@
 Talks to thermal label printers straight from the browser, over Web Bluetooth (BLE GATT) or WebUSB.
 No dependencies, and no DOM needed except for the two device APIs. Everything public is exported from `index.ts`.
 
-**Nothing here has been tested on a real printer yet.** See [What is confirmed](#what-is-confirmed).
+**Only an M220 over USB has printed on real hardware so far.** See [What is confirmed](#what-is-confirmed).
 
 ## Architecture
 
@@ -55,6 +55,8 @@ if (result.error?.code === 'disconnected') {
 ```
 
 - Most units advertise a serial number (`Q199E…`), not a model, so `certain` is often `false`. Ask and remember the answer.
+- Over USB, call `found.identify?.(signal)` first if `certain` is `false`. It reads the model from the IEEE 1284 device ID
+  (`GET_DEVICE_ID`, a standard request of the printer class) and returns the printer with better `matches`.
 - To persist a printer, store `kind`, `id`, the driver id and, for `generic-escpos`, its `DriverConfig`. After a reload,
   look for the `id` in `listPermittedPrinters()`. Chrome hides Bluetooth devices there behind a flag, so be ready to show the chooser again.
 - For labels that differ from copy to copy (serial numbers) pass the first one as `bitmap` and the others through
@@ -153,7 +155,7 @@ A new kind of connection extends `BaseTransport` (`open`, `close`, `writeChunk`)
 | M220: whole label in a single raster block                         | Reference (issue 13)                                                                                          |
 | 203 dpi (M220)                                                     | Reference and manual                                                                                          |
 | M220 head: 576 dots                                                | Others; measured on the M221. The manual only says 20–75 mm                                                   |
-| M220 roll position                                                 | **Depends on the hardware revision**: older right, newer center (default)                                     |
+| M220 roll position                                                 | Right: ruler prints on a real M220, and others. A newer, centred design is only a rumour                      |
 | M220 longest label                                                 | UNVERIFIED; one report of nothing beyond 100 mm over USB                                                      |
 | M421 head width                                                    | UNVERIFIED guess (832 dots)                                                                                   |
 | BLE service `ff00`, write `ff02`, notify `ff03`; 128 bytes / 20 ms | Others, reported working on an M220. Not in the reference                                                     |
@@ -164,6 +166,7 @@ A new kind of connection extends `BaseTransport` (`open`, `close`, `writeChunk`)
 | M02S head width                                                    | UNVERIFIED, assumed equal to the M02 Pro                                                                      |
 | D30 image                                                          | Reference and others; density (`ESC 7`) and maximum width UNVERIFIED                                          |
 | USB ids                                                            | `0493:b002` M02, `0493:8760` M110: reference. `0483:5740` M110/M220: `lsusb` dumps, shared with other devices |
+| Model in the USB device ID (`MDL:M220`)                            | Read from a real M220 on Linux; not yet through WebUSB. Other models UNVERIFIED                               |
 | Status replies over USB                                            | UNVERIFIED                                                                                                    |
 | Skipping stray `NUL` bytes, state after a lost link                | UNVERIFIED, no source for either. See [After an interrupted label](#after-an-interrupted-label)               |
 | Generic ESC/POS                                                    | Standard commands; UNVERIFIED on any device                                                                   |

@@ -80,6 +80,7 @@ interface MModel {
   headWidthDots: number
   mediaWidthMm: { min: number; max: number }
   headAlignment: HeadAlignment
+  isHeadAlignmentKnown?: boolean
   verification: Verification
   usb?: readonly UsbMatcher[]
   /** On the 1-10 scale. */
@@ -111,6 +112,7 @@ function createMDriver(spec: MModel): PrinterDriver {
     speeds: ['slow', 'normal', 'fast'],
     defaultSpeed: 'normal',
     headAlignment: spec.headAlignment,
+    isHeadAlignmentKnown: spec.isHeadAlignmentKnown,
     rotation: 0,
     // UNVERIFIED on this family; see phomemo-status.ts. There is no safe way to ask for the label size.
     reports: {
@@ -165,11 +167,12 @@ export const phomemoM220: PrinterDriver = createMDriver({
   headWidthDots: 576,
   mediaWidthMm: { min: 20, max: 75 },
   /*
-   * There are two hardware revisions: older units feed the roll along the RIGHT edge (phomymo issues 14
-   * and 52), newer ones CENTER it (phomemo-tools issue 53, firmware 2.5.7). The wrong choice shifts a
-   * 40 mm label by 16 mm. We default to the newer one; `headAlignment` and createTestPattern() exist for this.
+   * The roll sits against the RIGHT edge and cannot be centred: ruler prints on a real M220 (a 40 mm roll
+   * covers about 32-72 mm) and the owner in phomymo issues 14 and 52. A comment in phomemo-tools issue 53
+   * supposes that a newer design differs, but nobody describes one; `headAlignment` is there in case.
    */
-  headAlignment: 'center',
+  headAlignment: 'right',
+  isHeadAlignmentKnown: true,
   verification: 'protocol-reference',
   // Native 6 of 15. The CUPS filter's 10 at speed 5 is "MUCH too bold" on an M220 (phomemo-tools
   // issue 53), and our normal speed heats every line for longer than that. Too pale is easy to see

@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { PHOMEMO_BLE } from '../drivers/phomemo-status'
+import { listPermittedPrinters } from '../discovery'
+import { createDefaultRegistry } from '../drivers/registry'
 import { bleUuid } from '../util'
 import { assertSupported, chooserError } from './support'
 import { WebBluetoothTransport } from './web-bluetooth'
-import { findPrinterInterface, WebUsbTransport } from './web-usb'
+import { findPrinterInterface, parseDeviceIdModel, readUsbModel, WebUsbTransport } from './web-usb'
 
 const FAST = { retryDelayMs: 0, settleMs: 0, chunkDelayMs: 0 }
 
@@ -285,6 +287,9 @@ const CONFIGURATION = {
   ],
 }
 
+/** Read from a real M220. */
+const M220_DEVICE_ID = 'MFG: ;CMD:XPP,XL;MDL:M220;CLS:PRINTER;DES:LABEL PRINTER;'
+
 class FakeUsbDevice {
   vendorId = 0x0483
   productId = 0x5740
@@ -292,6 +297,9 @@ class FakeUsbDevice {
   serialNumber = '123'
   opened = false
   configuration: typeof CONFIGURATION | null = null
+  configurations = [CONFIGURATION]
+  /** `null`: never answers. */
+  deviceId: string | null = M220_DEVICE_ID
   readonly calls: string[] = []
   readonly transfers: { endpoint: number; length: number }[] = []
   incoming: number[][] = []
@@ -311,6 +319,13 @@ class FakeUsbDevice {
   async claimInterface(value: number) {
     if (this.claimError) throw this.claimError
     this.calls.push(`claim ${value}`)
+  }
+  async controlTransferIn(setup: USBControlTransferParameters) {
+    this.calls.push(`control ${setup.requestType} ${setup.request} ${setup.index}`)
+    if (this.deviceId === null) return new Promise(() => undefined)
+    const text = new TextEncoder().encode(`${this.deviceId}\0`)
+    const data = Uint8Array.of(0, text.length + 2, ...text)
+    return { status: 'ok', data: new DataView(data.buffer) }
   }
   async clearHalt(direction: string, endpoint: number) {
     this.calls.push(`clearHalt ${direction} ${endpoint}`)
@@ -394,6 +409,50 @@ describe('WebUsbTransport', () => {
     device.claimError = new DOMException('Unable to claim interface.', 'NetworkError')
     await expect(transport.connect()).rejects.toMatchObject({ code: 'interface-busy' })
     expect(device.opened).toBe(false)
+  })
+
+  test('identifies the model and closes the device again', async () => {
+    const { usb, device } = createUsb()
+    Object.assign(usb, { getDevices: async () => [device] })
+    const [found] = await listPermittedPrinters(createDefaultRegistry())
+    expect(found?.certain).toBe(false)
+    const identified = await found?.identify?.(new AbortController().signal)
+    expect(identified).toMatchObject({ certain: true, id: found?.id })
+    expect(identified?.matches[0]?.driver.id).toBe('phomemo-m220')
+    expect(device.calls).toEqual(['configuration 1', 'claim 0', 'control class 0 0'])
+    expect(device.transfers).toEqual([])
+    expect(device.opened).toBe(false)
+  })
+
+  test('a printer that does not tell its model', async () => {
+    const { device } = createUsb()
+    const usbDevice = device as unknown as USBDevice
+    const { signal } = new AbortController()
+    device.deviceId = null
+    expect(await readUsbModel(usbDevice, signal, 5)).toBeNull()
+    expect(device.opened).toBe(false)
+    device.controlTransferIn = () => Promise.reject(new DOMException('Failed', 'NetworkError'))
+    expect(await readUsbModel(usbDevice, signal)).toBeNull()
+    device.claimError = new DOMException('Unable to claim interface.', 'NetworkError')
+    await expect(readUsbModel(usbDevice, signal)).rejects.toMatchObject({ code: 'interface-busy' })
+    expect(device.opened).toBe(false)
+  })
+
+  test('asking for the model leaves an open connection alone', async () => {
+    const { device, transport } = createUsb()
+    await transport.connect()
+    const { signal } = new AbortController()
+    expect(await readUsbModel(device as unknown as USBDevice, signal)).toBe('M220')
+    expect(device.calls.filter((call) => call.startsWith('claim'))).toHaveLength(1)
+    expect(transport.state).toBe('connected')
+    expect(device.opened).toBe(true)
+  })
+
+  test('model in a device ID', () => {
+    expect(parseDeviceIdModel(M220_DEVICE_ID)).toBe('M220')
+    expect(parseDeviceIdModel('MANUFACTURER:X; model: M110 ;')).toBe('M110')
+    expect(parseDeviceIdModel('MFG:X;MDL:;')).toBeNull()
+    expect(parseDeviceIdModel('')).toBeNull()
   })
 
   test('feature detection and chooser errors', () => {

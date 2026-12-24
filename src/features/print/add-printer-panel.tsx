@@ -132,7 +132,10 @@ export function AddPrinterPanel(props: {
     }
   }
 
-  const addNew = async ({ device, separate }: NewDevice, signal: AbortSignal) => {
+  const addNew = async ({ device: found, separate }: NewDevice, signal: AbortSignal) => {
+    const device = found.certain ? found : ((await found.identify?.(signal)) ?? found)
+    // Cancelled while the printer was being asked.
+    if (signal.aborted) return null
     const [best] = device.matches
     if (!device.certain || !best) {
       if (isUnknownDevice(device))

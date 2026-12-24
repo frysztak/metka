@@ -12,6 +12,8 @@ export interface DeviceIdentity {
   name?: string
   vendorId?: number
   productId?: number
+  /** What a USB printer answered when asked for its model. */
+  model?: string
   /** USB interface classes. */
   classCodes?: readonly number[]
 }
@@ -134,6 +136,8 @@ function matchName(driver: PrinterDriver, { name = '' }: DeviceIdentity): Hit[] 
 }
 
 function matchUsb(driver: PrinterDriver, device: DeviceIdentity): Hit[] {
+  const reported = device.model?.toLowerCase()
+  const isReported = driver.models.some((model) => model.toLowerCase() === reported)
   return driver.match.usb
     .filter(
       ({ vendorId, productId, classCode }) =>
@@ -141,7 +145,7 @@ function matchUsb(driver: PrinterDriver, device: DeviceIdentity): Hit[] {
         (productId === undefined || productId === device.productId) &&
         (classCode === undefined || device.classCodes?.includes(classCode)),
     )
-    .map(({ confidence }) => ({ confidence, specificity: 0 }))
+    .map(({ confidence }) => ({ confidence: isReported ? 'model' : confidence, specificity: 0 }))
 }
 
 /** All built-in drivers. The order decides which of several equally likely models is offered first. */

@@ -74,6 +74,16 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
   const isPrinting = task?.result === null && task.spec.printer.id === printer.id
   const save = (changes: Parameters<typeof saveSettings>[1]) => void saveSettings(printer, changes)
 
+  const position = driver && (
+    <PositionFields
+      key={`position-${printer.driverId}`}
+      view={view}
+      driver={driver}
+      roll={loaded.roll}
+      isBusy={task?.result === null}
+    />
+  )
+
   const remove = async () => {
     try {
       await removePrinter(printer.id)
@@ -156,15 +166,7 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
           </div>
         )}
 
-        {driver && (
-          <PositionFields
-            key={`position-${printer.driverId}`}
-            view={view}
-            driver={driver}
-            roll={loaded.roll}
-            isBusy={task?.result === null}
-          />
-        )}
+        {!driver?.capabilities.isHeadAlignmentKnown && position}
 
         <div className="flex items-center justify-between gap-4">
           <Label htmlFor={`${id}-default`} className="flex flex-col items-start gap-0.5">
@@ -184,7 +186,11 @@ function PrinterSettings({ view, onClose }: { view: PrinterView; onClose: () => 
           />
         </div>
         {isSystem && <InfoBox>{m.printers_system_hint()}</InfoBox>}
-        {driver && <AdvancedFields printer={printer} driver={driver} />}
+        {driver && (
+          <AdvancedFields printer={printer} driver={driver}>
+            {driver.capabilities.isHeadAlignmentKnown && position}
+          </AdvancedFields>
+        )}
         {isPrinting && <InfoBox>{m.printers_locked()}</InfoBox>}
       </div>
 
@@ -343,7 +349,12 @@ function DensityField(props: {
 }
 
 /** For printers that do not quite behave as the driver expects. */
-function AdvancedFields({ printer, driver }: { printer: SavedPrinter; driver: PrinterDriver }) {
+function AdvancedFields(props: {
+  printer: SavedPrinter
+  driver: PrinterDriver
+  children?: ReactNode
+}) {
+  const { printer, driver, children } = props
   const id = useId()
   const { reports } = driver.capabilities
   const ble = printer.transport === 'bluetooth' ? driver.ble : null
@@ -427,6 +438,7 @@ function AdvancedFields({ printer, driver }: { printer: SavedPrinter; driver: Pr
             {m.printers_copy_delay_hint()}
           </p>
         </div>
+        {children}
       </div>
     </details>
   )

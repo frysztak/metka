@@ -72,7 +72,7 @@ Metka has no user accounts. Do not expose it to the internet without access cont
 
 ## Printers and browsers
 
-There are drivers for these printers. **None has been tried on a real printer yet**, so expect to adjust settings.
+There are drivers for these printers. **Only the M220 has been tried on a real printer so far, over USB**, so expect to adjust settings.
 
 | Printer                                      | Connection     | Notes                                                            |
 | -------------------------------------------- | -------------- | ---------------------------------------------------------------- |
@@ -91,8 +91,8 @@ Only the commands of the M110 to M421 family have been compared byte for byte wi
 
 ## First print on a new printer
 
-1. Add the printer on the Printers page. Most report only a serial number, so Metka may ask for the model. Then choose the label roll in the printer's settings.
-2. Choose "Print test label". It prints a ruler over the print head. Under "Position of the roll", the settings say which numbers mean Left, Centre or Right; correct a small offset with "Shift". The M220 is set to Centre, but older units are reported to need Right.
+1. Add the printer on the Printers page. Over USB, Metka asks the printer for its model. Over Bluetooth most report only a serial number, so Metka may ask you. Then choose the label roll in the printer's settings.
+2. Choose "Print test label". It prints a ruler over the print head. Under "Position of the roll", the settings say which numbers mean Left, Centre or Right; correct a small offset with "Shift". For the M220, which holds the roll at the right, this is under "Advanced" and should not need a change.
 3. Print one label before you print many. Owners of an M220 report blank labels beyond a length of 100 mm.
 4. Adjust "Print density". The scale is 1 to 10, starting at 4 for the M220 and at 6 for the other M110 to M421 models and the D30. The alternative M220 commands use 1 to 8, starting at 6. The M02 models, the T02 and ESC/POS printers have no such setting.
 5. If an M220 prints nothing or garbage over Bluetooth, set "Model" to "Phomemo M220 (alternative commands)". Changing the model resets density, speed and position.
