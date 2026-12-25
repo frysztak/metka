@@ -50,7 +50,7 @@ TypeScript strict, no `any`, no `!`, no enums (use `as const` unions), named exp
 
 ## Printing
 
-- `src/lib/printing` is free of React: transports, drivers, `PrinterConnection`, `PrintJob`, virtual printer. Read its README before changing it; it also says how to add a driver and what is confirmed. No driver has run on hardware: mark guesses `UNVERIFIED`, never send undocumented opcodes.
+- `src/lib/printing` is free of React: transports, drivers, `PrinterConnection`, `PrintJob`, virtual printer. Read its README before changing it; it also says how to add a driver and what is confirmed. Only the M220 over USB has printed on real hardware: mark guesses `UNVERIFIED`, never send undocumented opcodes.
 - `src/features/print` is the React side: `connections.ts`, `tasks.ts` (one task at a time), both created in `session.ts`; dialog and notices. Other features take hooks and helpers only from its `api.ts`. Whole components (`PrintDialog`, `PrinterStatus`, `PrintersPage`, `PrintRuntime`) are imported from their files.
 - A label cut off by a lost link leaves an open page (`connection.openPage`). Every job completes it first, unless `finishInterrupted` is off for the printer. It is stored per device in `localStorage` (`metka-open-pages`, `open-pages.ts`), not on the server. Send nothing else to the printer before that, not even a status query.
 - `MAX_COPIES` and tuning ranges are in `src/lib/printing/limits.ts`.
