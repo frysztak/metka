@@ -1,6 +1,7 @@
 import {
   EyeIcon,
   EyeOffIcon,
+  GroupIcon,
   GripVerticalIcon,
   LockIcon,
   LockOpenIcon,
@@ -14,7 +15,14 @@ import {
   useState,
 } from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { type LabelElement, LIMITS, moveElementToIndex } from '@/lib/label'
+import {
+  expandGroups,
+  isGrouped,
+  type LabelElement,
+  LIMITS,
+  moveElementToIndex,
+  pickElement,
+} from '@/lib/label'
 import { getLayerName } from '@/lib/label/names'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
@@ -43,7 +51,8 @@ interface LayersListProps {
 /** All elements, the topmost first. Also the way to select and reorder them without a mouse. */
 export function LayersList({ isLarge = false }: LayersListProps) {
   const { store, focusCanvas } = useEditorContext()
-  const elements = useDocument().elements.toReversed()
+  const document = useDocument()
+  const elements = document.elements.toReversed()
   const selection = useEditor(getSelection)
   const [renamedId, setRenamedId] = useState<string | null>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -51,12 +60,14 @@ export function LayersList({ isLarge = false }: LayersListProps) {
   const { drag, startDrag, wasDragged } = useReordering(list, elements, rowHeight, (id, to) => {
     // The document counts from the bottom.
     const index = elements.length - 1 - to
-    store.edit((document) => moveElementToIndex(document, id, index))
+    store.edit((current) => moveElementToIndex(current, id, index))
   })
 
   if (elements.length === 0) {
     return <p className="text-[13px] text-muted-foreground">{m.editor_layers_empty()}</p>
   }
+
+  const pick = (id: string) => store.select(pickElement(store.document, store.selection, id))
 
   const click = (event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }, id: string) => {
     if (wasDragged()) return
@@ -66,14 +77,14 @@ export function LayersList({ isLarge = false }: LayersListProps) {
     }
     const anchor = elements.findIndex((element) => element.id === selection.at(-1))
     if (!event.shiftKey || anchor === -1) {
-      store.select([id])
+      pick(id)
       return
     }
     const index = elements.findIndex((element) => element.id === id)
     const range = elements.slice(Math.min(anchor, index), Math.max(anchor, index) + 1)
     const ids = range.map((element) => element.id)
     // The anchor stays last, so that the range can be changed again.
-    store.select(index > anchor ? ids.toReversed() : ids)
+    store.select(expandGroups(store.document, index > anchor ? ids.toReversed() : ids))
   }
 
   const onKeyDown = (event: KeyboardEvent, element: LabelElement) => {
@@ -123,6 +134,7 @@ export function LayersList({ isLarge = false }: LayersListProps) {
                 key={element.id}
                 element={element}
                 isSelected={selection.includes(element.id)}
+                isGrouped={isGrouped(document, element.id)}
                 isLarge={isLarge}
                 isRenaming={renamedId === element.id}
                 isDragged={drag?.id === element.id}
@@ -133,7 +145,7 @@ export function LayersList({ isLarge = false }: LayersListProps) {
                 onKeyDown={(event) => onKeyDown(event, element)}
                 onPointerDown={(event) => startDrag(event, element.id, index)}
                 onContextMenu={() => {
-                  if (!selection.includes(element.id)) store.select([element.id])
+                  if (!selection.includes(element.id)) pick(element.id)
                 }}
               />
             ))}
@@ -250,6 +262,7 @@ function useReordering(
 interface LayerRowProps {
   element: LabelElement
   isSelected: boolean
+  isGrouped: boolean
   isLarge: boolean
   isRenaming: boolean
   isDragged: boolean
@@ -338,6 +351,16 @@ function LayerRow(props: LayerRowProps) {
         >
           <Icon className={cn(iconSize, 'shrink-0')} strokeWidth={1.75} />
           <span className={cn('truncate', element.hidden && 'line-through')}>{name}</span>
+          {props.isGrouped && (
+            <>
+              <GroupIcon
+                aria-hidden="true"
+                className={cn(actionIcon, 'shrink-0 text-muted-foreground')}
+                strokeWidth={1.75}
+              />
+              <span className="sr-only">{m.editor_grouped()}</span>
+            </>
+          )}
         </button>
       )}
       <div className="flex">

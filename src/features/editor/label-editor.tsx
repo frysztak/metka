@@ -18,11 +18,13 @@ import {
   addElementOfType,
   addImageFiles,
   duplicateSelected,
+  groupSelected,
   nudgeSelected,
   removeSelected,
   reorderSelected,
   replaceImage,
   toggleLocked,
+  ungroupSelected,
 } from './commands'
 import {
   EditorContext,
@@ -227,6 +229,12 @@ export function LabelEditor({ label, name, onReplace }: LabelEditorProps) {
       case 'forward':
       case 'backward':
         reorderSelected(store, id)
+        return true
+      case 'group':
+        groupSelected(store)
+        return true
+      case 'ungroup':
+        ungroupSelected(store)
         return true
       case 'lock':
         toggleLocked(store)

@@ -9,9 +9,10 @@ import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { addImageFiles } from '../commands'
-import { useEditor, useEditorContext, useSelectedElements } from '../context'
+import { useDocument, useEditor, useEditorContext, useSelectedElements } from '../context'
 import { ElementMenuItems } from '../element-menu'
 import { type Insets, toLabelPoint } from '../model/viewport'
+import { getSelectionTitle } from '../panels/properties'
 import { CanvasController } from './controller'
 import { InlineTextEditor } from './inline-text-editor'
 import { CanvasRenderer } from './renderer'
@@ -137,6 +138,7 @@ export function EditorCanvas({ ref, insets, showRulers, onEdit }: EditorCanvasPr
 
 /** Tells screen readers what is selected on the canvas and how else to work with it. */
 function SelectionAnnouncer() {
+  const document = useDocument()
   const selected = useSelectedElements()
   const [first] = selected
   return (
@@ -146,7 +148,7 @@ function SelectionAnnouncer() {
       </p>
       <p aria-live="polite" className="sr-only">
         {selected.length > 1
-          ? m.editor_selected_count({ count: selected.length })
+          ? getSelectionTitle(document, selected)
           : first && m.editor_selected({ name: getLayerName(first) })}
       </p>
     </>

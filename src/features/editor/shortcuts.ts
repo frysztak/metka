@@ -20,6 +20,8 @@ export const shortcutIds = [
   'nudge-more',
   'forward',
   'backward',
+  'group',
+  'ungroup',
   'lock',
   'zoom-in',
   'zoom-out',
@@ -58,6 +60,8 @@ export const shortcuts: Record<ShortcutId, Shortcut> = {
   'nudge-more': { label: m.shortcuts_nudge_more, keys: ['shift', '+', 'arrows-word'] },
   forward: { label: m.editor_bring_forward, keys: ['mod', ']'] },
   backward: { label: m.editor_send_backward, keys: ['mod', '['] },
+  group: { label: m.editor_group, keys: ['mod', 'G'] },
+  ungroup: { label: m.editor_ungroup, keys: ['shift', 'mod', 'G'] },
   lock: { label: m.shortcuts_lock, keys: ['shift', 'mod', 'L'] },
   'zoom-in': { label: m.editor_zoom_in, keys: ['+'] },
   'zoom-out': { label: m.editor_zoom_out, keys: ['−'] },
@@ -96,7 +100,10 @@ export const shortcutColumns: readonly (readonly {
     },
   ],
   [
-    { title: m.shortcuts_arrange, ids: ['nudge', 'nudge-more', 'forward', 'backward', 'lock'] },
+    {
+      title: m.shortcuts_arrange,
+      ids: ['nudge', 'nudge-more', 'forward', 'backward', 'group', 'ungroup', 'lock'],
+    },
     {
       title: m.shortcuts_view,
       ids: ['zoom-in', 'zoom-out', 'zoom-fit', 'pan', 'grid', 'preview', 'print', 'search', 'help'],
@@ -143,6 +150,7 @@ export function matchShortcut(event: KeyInput, isApple = isApplePlatform()): Sho
   if (mod) {
     if (key === 'z') return shift ? 'redo' : 'undo'
     if (key === 'l' && shift) return 'lock'
+    if (key === 'g') return shift ? 'ungroup' : 'group'
     if (key === "'" || code === 'Quote') return 'grid'
     if (shift) return null
     if (key === 'y') return 'redo'

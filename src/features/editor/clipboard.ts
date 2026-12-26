@@ -4,9 +4,9 @@
  */
 import { toast } from 'sonner'
 import { z } from 'zod'
-import { createId } from '@/lib/id'
 import {
   clampMove,
+  copyElements,
   getUnionBounds,
   isTextLike,
   type LabelElement,
@@ -71,10 +71,8 @@ function pasteElements(store: EditorStore, elements: readonly LabelElement[]): v
   const delta = clampMove(label, bounds, offset, offset)
   insertElements(
     store,
-    elements.map((element) => ({
+    copyElements(elements).map((element) => ({
       ...element,
-      id: createId(),
-      locked: false,
       x: roundMm(element.x + delta.x),
       y: roundMm(element.y + delta.y),
     })),

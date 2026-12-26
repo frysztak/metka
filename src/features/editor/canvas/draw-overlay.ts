@@ -9,6 +9,7 @@ import {
   getUnionBounds,
   handlePositions,
   type LabelElement,
+  pickElement,
   type Rect,
   resizeHandles,
   type SnapGuide,
@@ -75,12 +76,16 @@ export function drawOverlay(context: Context, state: EditorState, options: Overl
   if (options.showRulers) drawRulers(context, state, selected, options)
   if (state.live) drawGuides(context, state, state.live.guides, options)
 
-  const hovered = document.elements.find((element) => element.id === state.hoveredId)
-  if (hovered && !state.live && !selection.includes(hovered.id)) {
-    traceBox(context, state, hovered)
+  const { hoveredId } = state
+  if (hoveredId !== null && !state.live && !selection.includes(hoveredId)) {
+    const picked = pickElement(document, selection, hoveredId)
     context.strokeStyle = options.colors.selection
     context.lineWidth = 1
-    context.stroke()
+    for (const element of document.elements) {
+      if (!picked.includes(element.id)) continue
+      traceBox(context, state, element)
+      context.stroke()
+    }
   }
   if (state.editingId === null) drawSelection(context, state, selected, options)
   if (state.marquee) drawMarquee(context, state, state.marquee, options.colors)

@@ -21,6 +21,8 @@ describe('shortcuts', () => {
     expect(matchShortcut(press('z', ctrl), true)).toBe(null)
     expect(matchShortcut(press('Z', { ...meta, ...shift }), true)).toBe('redo')
     expect(matchShortcut(press('y', ctrl), false)).toBe('redo')
+    expect(matchShortcut(press('g', ctrl), false)).toBe('group')
+    expect(matchShortcut(press('G', { ...ctrl, ...shift }), false)).toBe('ungroup')
   })
 
   test('do not depend on what Shift makes of a key', () => {

@@ -7,11 +7,18 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
-import { isTextLike, type LabelElement } from '@/lib/label'
+import {
+  getMovableUnits,
+  getUnits,
+  isTextLike,
+  isWholeGroup,
+  type LabelDocument,
+  type LabelElement,
+} from '@/lib/label'
 import { getElementTypeName } from '@/lib/label/names'
 import { m } from '@/paraglide/messages'
 import { patchText } from '../commands'
-import { useEditorContext, useSelectedElements } from '../context'
+import { useDocument, useEditorContext, useSelectedElements } from '../context'
 import { ElementMenuItems } from '../element-menu'
 import { Group, SwitchField } from '../fields'
 import { getShared } from '../model/shared'
@@ -39,18 +46,24 @@ export function PropertiesPanel() {
   )
 }
 
-export function getSelectionTitle(selected: readonly LabelElement[]): string {
+export function getSelectionTitle(
+  document: LabelDocument,
+  selected: readonly LabelElement[],
+): string {
   const [first] = selected
   if (!first) return m.editor_label()
+  const ids = selected.map((element) => element.id)
+  if (isWholeGroup(document, ids)) return m.editor_group_of({ count: selected.length })
   return selected.length > 1
     ? m.editor_selected_count({ count: selected.length })
     : getElementTypeName(first.type)
 }
 
 function Header({ selected }: { selected: readonly LabelElement[] }) {
+  const document = useDocument()
   return (
     <div className="flex h-8 items-center justify-between">
-      <h2 className="text-sm font-semibold">{getSelectionTitle(selected)}</h2>
+      <h2 className="text-sm font-semibold">{getSelectionTitle(document, selected)}</h2>
       {selected.length > 0 && <MoreMenu />}
     </div>
   )
@@ -130,7 +143,9 @@ function TextStyleFields({ elements }: { elements: Parameters<typeof FontFields>
   )
 }
 
+/** For several elements, grouped or not. */
 function GroupFields({ elements }: { elements: readonly LabelElement[] }) {
+  const document = useDocument()
   const texts = elements.filter(isTextLike)
   const isAllText = texts.length === elements.length
   let textFields: ReactNode = null
@@ -142,16 +157,17 @@ function GroupFields({ elements }: { elements: readonly LabelElement[] }) {
       </>
     )
   }
-  const unlocked = elements.filter((element) => !element.locked)
+  const ids = elements.map((element) => element.id)
+  const movable = getMovableUnits(document, ids)
   return (
     <>
       {textFields}
       <GroupPositionFields elements={elements} />
-      {unlocked.length > 0 && (
+      {movable.length > 0 && (
         <>
           <AlignFields target="label" />
-          <AlignFields target="selection" />
-          {unlocked.length > 2 && <DistributeFields />}
+          {getUnits(document, ids).length > 1 && <AlignFields target="selection" />}
+          {movable.length > 2 && <DistributeFields />}
         </>
       )}
       <RotationField elements={elements} />

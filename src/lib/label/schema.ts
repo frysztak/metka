@@ -6,7 +6,7 @@
  */
 import { z } from 'zod'
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 export const LIMITS = {
   /** Longest side of a label. Keeps a 600 dpi raster below the browsers' 16384 px canvas limit. */
@@ -137,6 +137,8 @@ const elementBase = {
   rotation: z.number().min(0).lt(360),
   locked: z.boolean(),
   hidden: z.boolean(),
+  /** Shared by the elements of a group, see `groups.ts`. */
+  groupId: z.string().min(1).max(64).nullable(),
 }
 
 const textStyle = {

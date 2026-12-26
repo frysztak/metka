@@ -7,6 +7,7 @@ import {
   CopyPlusIcon,
   EyeIcon,
   EyeOffIcon,
+  GroupIcon,
   LayoutGridIcon,
   LockIcon,
   LockOpenIcon,
@@ -17,6 +18,7 @@ import {
   SendToBackIcon,
   SquareDashedMousePointerIcon,
   Trash2Icon,
+  UngroupIcon,
 } from 'lucide-react'
 import { useEffect } from 'react'
 import {
@@ -24,15 +26,18 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
 } from '@/components/ui/dropdown-menu'
+import { canGroup, isGrouped } from '@/lib/label'
 import { m } from '@/paraglide/messages'
 import { copySelected, pasteFromMenu } from './clipboard'
 import {
   duplicateSelected,
+  groupSelected,
   removeSelected,
   reorderSelected,
   rotateSelected,
   toggleHidden,
   toggleLocked,
+  ungroupSelected,
 } from './commands'
 import {
   getHoverPreview,
@@ -80,7 +85,8 @@ function Item(props: {
 export function ElementMenuItems() {
   const { store, openDialog } = useEditorContext()
   const selected = useSelectedElements()
-  const hasElements = useDocument().elements.length > 0
+  const document = useDocument()
+  const hasElements = document.elements.length > 0
   const isMultiSelect = useEditor((state) => state.multiSelect)
   const isTouch = useMediaQuery('(pointer: coarse)')
   const [first] = selected
@@ -124,6 +130,9 @@ export function ElementMenuItems() {
     )
   }
 
+  const ids = selected.map((element) => element.id)
+  const isGroupable = canGroup(document, ids)
+  const isUngroupable = ids.some((id) => isGrouped(document, id))
   const isLocked = selected.every((element) => element.locked)
   const isHidden = selected.every((element) => element.hidden)
   return (
@@ -194,6 +203,22 @@ export function ElementMenuItems() {
         onClick={() => rotateSelected(store)}
       />
       <DropdownMenuSeparator />
+      {isGroupable && (
+        <Item
+          icon={GroupIcon}
+          label={m.editor_group()}
+          shortcut="group"
+          onClick={() => groupSelected(store)}
+        />
+      )}
+      {isUngroupable && (
+        <Item
+          icon={UngroupIcon}
+          label={m.editor_ungroup()}
+          shortcut="ungroup"
+          onClick={() => ungroupSelected(store)}
+        />
+      )}
       <Item
         icon={isLocked ? LockOpenIcon : LockIcon}
         label={isLocked ? m.editor_unlock() : m.editor_lock()}

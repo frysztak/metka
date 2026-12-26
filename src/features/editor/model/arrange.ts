@@ -1,37 +1,15 @@
-/** Arranging several elements relative to each other. For aligning to the label: `alignElements`. */
+/**
+ * Arranging several elements or groups relative to each other. For aligning to the label:
+ * `alignElements`.
+ */
 import {
-  getBounds,
+  getMovableUnits,
   getUnionBounds,
   type LabelAlignment,
   type LabelDocument,
-  type LabelElement,
-  type Rect,
-  roundMm,
-  updateElements,
+  moveUnits,
+  type Unit,
 } from '@/lib/label'
-
-const getMovable = (document: LabelDocument, ids: readonly string[]) =>
-  document.elements.filter((element) => ids.includes(element.id) && !element.locked)
-
-function moveBounds(
-  document: LabelDocument,
-  elements: readonly LabelElement[],
-  getTarget: (bounds: Rect, id: string) => { x?: number; y?: number },
-): LabelDocument {
-  return updateElements(
-    document,
-    elements.map((element) => element.id),
-    (element) => {
-      const bounds = getBounds(element)
-      const target = getTarget(bounds, element.id)
-      return {
-        ...element,
-        x: roundMm(element.x + (target.x ?? bounds.x) - bounds.x),
-        y: roundMm(element.y + (target.y ?? bounds.y) - bounds.y),
-      }
-    },
-  )
-}
 
 /** Aligns elements to the rectangle around all of them. */
 export function alignToEachOther(
@@ -39,11 +17,11 @@ export function alignToEachOther(
   ids: readonly string[],
   alignment: LabelAlignment,
 ): LabelDocument {
-  const elements = getMovable(document, ids)
+  const units = getMovableUnits(document, ids)
   // Locked elements stay, but the others can be aligned to them.
   const group = getUnionBounds(document.elements.filter((element) => ids.includes(element.id)))
-  if (!group || elements.length === 0) return document
-  return moveBounds(document, elements, ({ width, height }) => {
+  if (!group || units.length === 0) return document
+  return moveUnits(document, units, ({ width, height }) => {
     switch (alignment) {
       case 'left':
         return { x: group.x }
@@ -67,21 +45,24 @@ export function distributeElements(
   ids: readonly string[],
   axis: 'x' | 'y',
 ): LabelDocument {
-  const elements = getMovable(document, ids)
   const size = axis === 'x' ? 'width' : 'height'
-  const sorted = elements
-    .map((element) => ({ id: element.id, bounds: getBounds(element) }))
+  const sorted = getMovableUnits(document, ids)
+    .flatMap((unit) => {
+      const bounds = getUnionBounds(unit)
+      return bounds ? [{ unit, bounds }] : []
+    })
     .toSorted((a, b) => a.bounds[axis] + a.bounds[size] / 2 - b.bounds[axis] - b.bounds[size] / 2)
   const [first, last] = [sorted[0], sorted.at(-1)]
   if (!first || !last || sorted.length < 3) return document
   const total = last.bounds[axis] + last.bounds[size] - first.bounds[axis]
   const occupied = sorted.reduce((sum, { bounds }) => sum + bounds[size], 0)
   const gap = (total - occupied) / (sorted.length - 1)
-  const targets = new Map<string, number>()
+  const targets: number[] = []
   let position = first.bounds[axis]
-  for (const { id, bounds } of sorted) {
-    targets.set(id, position)
+  for (const { bounds } of sorted) {
+    targets.push(position)
     position += bounds[size] + gap
   }
-  return moveBounds(document, elements, (_bounds, id) => ({ [axis]: targets.get(id) }))
+  const units: Unit[] = sorted.map(({ unit }) => unit)
+  return moveUnits(document, units, (_bounds, index) => ({ [axis]: targets[index] }))
 }

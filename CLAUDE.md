@@ -36,6 +36,7 @@ TypeScript strict, no `any`, no `!`, no enums (use `as const` unions), named exp
 ## Labels
 
 - **Model** (`@/lib/label`): `LabelDocument = { schemaVersion, label, border, elements }`, plain JSON, millimetres everywhere except `fontSize` (points). Array order is stacking order, last on top. Change documents only through the helpers in `document.ts` (immutable). Untrusted data goes through `migrateDocument` or `openMetkaFile`. Changing the format: see the top of `schema.ts`.
+- **Groups** (`groups.ts`): elements with the same `groupId`, one level, not adjacent in the stacking order. `EditorStore.select` takes ids literally: use `pickElement` for clicks and `expandGroups` for ranges. Anything that arranges works on `getUnits`/`getMovableUnits`, not on single elements. Copy elements with `copyElements`, or the copies join the original's group.
 - `label.width/height` describe the media and do not change with `orientation`. Elements live on `getCanvasSize(label)`.
 - **Rendering** (`@/lib/label/render`, browser only): `const ready = await prepareLabel(doc)` loads fonts and pictures and updates what follows the text (`hug` boxes, tape length); then `renderLabel(ready, ctx, { pixelsPerMm })` is synchronous. `reflowDocument` after each text edit. Printing: `renderForPrint(doc, { dpi, driverRotation, copyIndex })`, per copy if `hasSerial(doc)`. Files: `labelToPng/Pdf/Svg`, `createLabelFile`. Problems to show: `getLabelIssues`.
 - Never scale the canvas context for `renderLabel`; pass a larger `pixelsPerMm`. Codes and lines snap to whole pixels.

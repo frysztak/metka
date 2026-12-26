@@ -3,14 +3,17 @@ import { toast } from 'sonner'
 import {
   addElements,
   alignElements,
+  canGroup,
   duplicateElements,
   type ElementPatch,
   type ElementType,
+  expandGroups,
   getBounds,
   getCanvasSize,
   getCenter,
   getElement,
   getUnionBounds,
+  groupElements,
   type LabelAlignment,
   type LabelDocument,
   type LabelElement,
@@ -27,6 +30,7 @@ import {
   roundMm,
   RANGES,
   setElementRect,
+  ungroupElements,
 } from '@/lib/label'
 import { createLocalizedElement } from '@/lib/label/names'
 import { canvasMeasurer, imageElementFromFile, reflowDocument } from '@/lib/label/render'
@@ -264,6 +268,18 @@ export function rotateSelected(store: EditorStore, degrees = 90): void {
 
 export function reorderSelected(store: EditorStore, target: ReorderTarget): void {
   store.edit((document) => reorderElements(document, store.selection, target))
+}
+
+export function groupSelected(store: EditorStore): void {
+  if (!canGroup(store.document, store.selection)) return
+  store.edit((document) => groupElements(document, store.selection))
+}
+
+/** What was grouped stays selected. */
+export function ungroupSelected(store: EditorStore): void {
+  store.edit((document) => ungroupElements(document, store.selection), {
+    selection: expandGroups(store.document, store.selection),
+  })
 }
 
 /** Locks, or unlocks if everything is locked already. */

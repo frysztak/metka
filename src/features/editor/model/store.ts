@@ -4,6 +4,7 @@
  */
 import {
   type ElementPatch,
+  expandGroups,
   getCanvasSize,
   getElement,
   isSameDocument,
@@ -16,6 +17,7 @@ import {
   setLabel,
   type Size,
   type SnapGuide,
+  togglePicked,
 } from '@/lib/label'
 import { amend, commit, createHistory, type History, redo, seal, select, undo } from './history'
 import {
@@ -268,23 +270,23 @@ export class EditorStore {
 
   // Selection
 
+  /** Exactly these; `pickElement` tells what a click on an element has to select. */
   select(ids: readonly string[]): void {
     this.#endPreview()
     this.#set({ history: select(this.#state.history, ids) })
   }
 
+  /** With its group, see `togglePicked`. */
   toggleSelected(id: string): void {
-    const { selection } = this
-    this.select(
-      selection.includes(id) ? selection.filter((other) => other !== id) : [...selection, id],
-    )
+    this.select(togglePicked(this.document, this.selection, id))
   }
 
   selectAll(): void {
     const selectable = this.document.elements.filter(
       (element) => !element.hidden && !element.locked,
     )
-    this.select(selectable.map((element) => element.id))
+    const ids = selectable.map((element) => element.id)
+    this.select(expandGroups(this.document, ids))
   }
 
   hover(hoveredId: string | null): void {

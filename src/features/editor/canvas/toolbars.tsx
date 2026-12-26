@@ -21,7 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { getElementTypeName, getIssueMessage, getLayerName } from '@/lib/label/names'
+import { getIssueMessage, getLayerName } from '@/lib/label/names'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
 import {
@@ -35,6 +35,7 @@ import { useDocument, useEditor, useEditorContext, useSelectedElements } from '.
 import { ElementMenuItems } from '../element-menu'
 import { IconButton } from '../fields'
 import { toPercent } from '../model/viewport'
+import { getSelectionTitle } from '../panels/properties'
 import type { ShortcutId } from '../shortcuts'
 import { useIssues } from '../use-issues'
 
@@ -45,16 +46,14 @@ const divider = <span className="h-5 w-px bg-border" />
 /** Actions for the selection, above the label. */
 export function SelectionToolbar() {
   const { store } = useEditorContext()
+  const document = useDocument()
   const selected = useSelectedElements()
-  const [first] = selected
-  if (!first) return null
+  if (selected.length === 0) return null
   const isLocked = selected.every((element) => element.locked)
   return (
     <div role="toolbar" aria-label={m.editor_selection()} className={cn(bar, 'top-4 gap-0.5')}>
       <span className="px-2 text-xs whitespace-nowrap text-muted-foreground">
-        {selected.length > 1
-          ? m.editor_selected_count({ count: selected.length })
-          : getElementTypeName(first.type)}
+        {getSelectionTitle(document, selected)}
       </span>
       {divider}
       <IconButton

@@ -2,10 +2,8 @@
 import { createId } from '@/lib/id'
 import {
   clampMove,
-  getBounds,
   getUnionBounds,
   handlePositions,
-  normalizeRotation,
   type Point,
   type Rect,
   resizeAround,
@@ -13,6 +11,7 @@ import {
   resizeToPoint,
   roundMm,
 } from './geometry'
+import { copyElements, getMovableUnits, getUnits, moveUnits, rotateUnits } from './groups'
 import { clampBorder, clampElement, clampLabel, clampTo } from './limits'
 import {
   type ElementOf,
@@ -30,8 +29,8 @@ import {
 import { createLabelDefinition, getCanvasSize, type Size } from './size'
 
 type ElementIds = string | readonly string[]
-const toSet = (ids: ElementIds): ReadonlySet<string> =>
-  new Set(typeof ids === 'string' ? [ids] : ids)
+const toArray = (ids: ElementIds): readonly string[] => (typeof ids === 'string' ? [ids] : ids)
+const toSet = (ids: ElementIds): ReadonlySet<string> => new Set(toArray(ids))
 
 export function createDocument(
   size: Parameters<typeof createLabelDefinition>[0],
@@ -45,7 +44,15 @@ export function createDocument(
   }
 }
 
-const base = { name: '', x: 0, y: 0, rotation: 0, locked: false, hidden: false } as const
+const base = {
+  name: '',
+  x: 0,
+  y: 0,
+  rotation: 0,
+  locked: false,
+  hidden: false,
+  groupId: null,
+} as const
 const textStyle = {
   fontFamily: 'geist',
   fontSize: 12,
@@ -242,15 +249,13 @@ export function duplicateElements(
   offset = 2,
 ): { document: LabelDocument; newIds: string[] } {
   const set = toSet(ids)
-  const copies = document.elements
-    .filter((element) => set.has(element.id))
-    .map((element) => ({
+  const copies = copyElements(document.elements.filter((element) => set.has(element.id))).map(
+    (element) => ({
       ...element,
-      id: createId(),
-      locked: false,
       x: roundMm(element.x + offset),
       y: roundMm(element.y + offset),
-    }))
+    }),
+  )
   const next = addElements(document, ...copies)
   return { document: next, newIds: next === document ? [] : copies.map((copy) => copy.id) }
 }
@@ -417,36 +422,34 @@ export function scaleTextElement(
   })
 }
 
-/** Sets the rotation (absolute, degrees clockwise). */
+/**
+ * Sets the rotation (absolute, degrees clockwise). A group turns as one, until its first element has
+ * that rotation.
+ */
 export function rotateElements(
   document: LabelDocument,
   ids: ElementIds,
   rotation: number,
 ): LabelDocument {
-  return updateElements(document, ids, (element) =>
-    element.locked ? element : { ...element, rotation: normalizeRotation(rotation) },
-  )
+  const units = getMovableUnits(document, toArray(ids))
+  return rotateUnits(document, units, ([first]) => rotation - (first?.rotation ?? 0))
 }
 
-/** Turns by an angle, e.g. 90 for the toolbar button. */
+/** Turns by an angle, e.g. 90 for the toolbar button. A group turns as one. */
 export function rotateElementsBy(
   document: LabelDocument,
   ids: ElementIds,
   degrees: number,
 ): LabelDocument {
-  return updateElements(document, ids, (element) =>
-    element.locked
-      ? element
-      : { ...element, rotation: normalizeRotation(element.rotation + degrees) },
-  )
+  return rotateUnits(document, getMovableUnits(document, toArray(ids)), () => degrees)
 }
 
 export const labelAlignments = ['left', 'center', 'right', 'top', 'middle', 'bottom'] as const
 export type LabelAlignment = (typeof labelAlignments)[number]
 
 /**
- * Aligns each element's bounding box to the label. Edges align to the safe margin; elements wider
- * than the safe area align to the label edge instead.
+ * Aligns the bounding box of each element or group to the label. Edges align to the safe margin;
+ * what is wider than the safe area aligns to the label edge instead.
  */
 export function alignElements(
   document: LabelDocument,
@@ -456,17 +459,13 @@ export function alignElements(
   const canvas = getCanvasSize(document.label)
   const isHorizontal = alignment === 'left' || alignment === 'center' || alignment === 'right'
   const total = isHorizontal ? canvas.width : canvas.height
-  return updateElements(document, ids, (element) => {
-    if (element.locked) return element
-    const bounds = getBounds(element)
+  return moveUnits(document, getMovableUnits(document, toArray(ids)), (bounds) => {
     const size = isHorizontal ? bounds.width : bounds.height
     const margin = size <= total - 2 * document.label.safeMargin ? document.label.safeMargin : 0
     let target = (total - size) / 2
     if (alignment === 'left' || alignment === 'top') target = margin
     if (alignment === 'right' || alignment === 'bottom') target = total - margin - size
-    return isHorizontal
-      ? { ...element, x: roundMm(element.x + target - bounds.x) }
-      : { ...element, y: roundMm(element.y + target - bounds.y) }
+    return isHorizontal ? { x: target } : { y: target }
   })
 }
 
@@ -525,14 +524,14 @@ export function setLabel(
       elements: document.elements.map((element) => scaleElement(element, scale, from, to)),
     }
   }
-  return {
-    ...document,
-    label,
-    elements: document.elements.map((element) => {
-      const delta = clampMove(label, getBounds(element), 0, 0)
-      return { ...element, x: roundMm(element.x + delta.x), y: roundMm(element.y + delta.y) }
-    }),
-  }
+  const units = getUnits(
+    document,
+    document.elements.map((element) => element.id),
+  )
+  return moveUnits({ ...document, label }, units, (bounds) => {
+    const delta = clampMove(label, bounds, 0, 0)
+    return { x: bounds.x + delta.x, y: bounds.y + delta.y }
+  })
 }
 
 /** A thin line within the safe margin, so that it does not touch what is already on the label. */

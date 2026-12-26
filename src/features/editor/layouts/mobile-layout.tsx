@@ -224,6 +224,7 @@ const SWIPE_DISTANCE = 24
 function PropertySheet(props: Pick<MobileLayoutProps, 'isExpanded' | 'onExpandedChange'>) {
   const { isExpanded, onExpandedChange } = props
   const { store } = useEditorContext()
+  const document = useDocument()
   const selected = useSelectedElements()
   const swipeStart = useRef<number | null>(null)
   if (selected.length === 0) return null
@@ -259,7 +260,9 @@ function PropertySheet(props: Pick<MobileLayoutProps, 'isExpanded' | 'onExpanded
       >
         <span aria-hidden="true" className="h-1 w-9 self-center rounded-full bg-border-strong" />
         <div className="flex h-13 items-center gap-1">
-          <h2 className="flex-1 text-[15px] font-semibold">{getSelectionTitle(selected)}</h2>
+          <h2 className="flex-1 text-[15px] font-semibold">
+            {getSelectionTitle(document, selected)}
+          </h2>
           <Button
             variant="ghost"
             aria-expanded={isExpanded}

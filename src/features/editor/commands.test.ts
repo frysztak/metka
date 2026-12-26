@@ -16,10 +16,15 @@ import {
   addElementOfType,
   alignSelected,
   duplicateSelected,
+  distributeSelected,
   getVisibleRange,
+  groupSelected,
+  nudgeSelected,
   patchText,
+  removeSelected,
   rotateSelected,
   setVisibleRect,
+  ungroupSelected,
 } from './commands'
 import { EditorStore, getShownDocument } from './model/store'
 
@@ -144,4 +149,38 @@ test('commands can be previewed', () => {
   store.preview(null)
   expect(getShownDocument(store.getState())).toBe(store.document)
   expect(store.getState().history.past).toHaveLength(0)
+})
+
+test('a group is made, moved, arranged and dissolved in single steps', () => {
+  const places = { a: 0, b: 5, c: 11, d: 40 }
+  const store = open(
+    Object.entries(places).map(([id, x]) =>
+      createElement('shape', { id, x, y: 10, width: 4, height: 4 }),
+    ),
+  )
+  const xs = () => store.document.elements.map((element) => element.x)
+  store.select(['a', 'b'])
+  groupSelected(store)
+  expect(store.getState().history.past).toHaveLength(1)
+  expect(store.selection).toEqual(['a', 'b'])
+  groupSelected(store)
+  expect(store.getState().history.past).toHaveLength(1)
+
+  nudgeSelected(store, 1, 0)
+  expect(xs()).toEqual([1, 6, 11, 40])
+  store.selectAll()
+  distributeSelected(store, 'x')
+  expect(xs()).toEqual([1, 6, 23, 40])
+  alignSelected(store, 'left', 'selection')
+  expect(xs()).toEqual([1, 6, 1, 1])
+
+  store.select(['b'])
+  ungroupSelected(store)
+  expect(store.selection.toSorted()).toEqual(['a', 'b'])
+  expect(store.document.elements.every((element) => element.groupId === null)).toBe(true)
+  store.undo()
+  store.select([])
+  store.toggleSelected('a')
+  removeSelected(store)
+  expect(store.document.elements.map(({ id }) => id)).toEqual(['c', 'd'])
 })

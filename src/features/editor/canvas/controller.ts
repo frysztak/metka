@@ -1,10 +1,12 @@
 import {
+  expandGroups,
   getElement,
   getElementsInRect,
   hitTest,
   isPointInBox,
   isTextLike,
   type LabelElement,
+  pickElement,
   type Point,
 } from '@/lib/label'
 import { canvasMeasurer } from '@/lib/label/render'
@@ -33,8 +35,9 @@ type Mode =
   | {
       kind: 'press'
       start: Point
-      /** What a click selects. */
       hit: LabelElement | null
+      /** What a click selects. */
+      clickIds: readonly string[]
       /** What a drag moves. */
       dragIds: readonly string[]
       wasSelected: boolean
@@ -127,7 +130,11 @@ export class CanvasController {
     const hit =
       hitTest(elements, point, { tolerance }) ??
       hitTest(elements, point, { tolerance, includeLocked: true })
-    this.#store.select(hit ? [hit.id] : [])
+    this.#store.select(hit ? this.#pick(hit) : [])
+  }
+
+  #pick(hit: LabelElement): string[] {
+    return pickElement(this.#store.document, this.#store.selection, hit.id)
   }
 
   get #scale(): number {
@@ -197,17 +204,20 @@ export class CanvasController {
     const tolerance = HIT_TOLERANCE[this.#kind] / this.#scale
     const hit = hitTest(store.document.elements, start, { tolerance })
     const isAdditive = hasModifier || store.getState().multiSelect
+    // Before the selection changes: the click must not go on from a group to the element in it.
+    const clickIds = hit ? this.#pick(hit) : []
     const wasSelected = hit !== null && store.selection.includes(hit.id)
     if (hit && !wasSelected && isAdditive) store.toggleSelected(hit.id)
     // A selected element can be dragged even where another one covers it.
     const isOnSelection = selectedElements.some(
       (element) => !element.locked && !element.hidden && isPointInBox(element, start, tolerance),
     )
-    if (hit && !wasSelected && !isAdditive && !isOnSelection) store.select([hit.id])
+    if (hit && !wasSelected && !isAdditive && !isOnSelection) store.select(clickIds)
     return {
       kind: 'press',
       start: point,
       hit,
+      clickIds,
       dragIds: isOnSelection || hit ? store.selection : [],
       wasSelected,
       isAdditive,
@@ -262,7 +272,8 @@ export class CanvasController {
         const marquee = getRect(mode.start, this.#toLabel(point))
         store.setMarquee(marquee)
         const touched = getElementsInRect(store.document.elements, marquee).map(({ id }) => id)
-        return store.select([...new Set([...mode.selection, ...touched])])
+        const ids = expandGroups(store.document, touched)
+        return store.select([...new Set([...mode.selection, ...ids])])
       }
       case 'pan':
         if (this.#lastPointerId !== mode.pointerId) return undefined
@@ -328,12 +339,12 @@ export class CanvasController {
     this.#updateCursor()
   }
 
-  #click({ hit, wasSelected, isAdditive }: Extract<Mode, { kind: 'press' }>): void {
+  #click({ hit, clickIds, wasSelected, isAdditive }: Extract<Mode, { kind: 'press' }>): void {
     if (isAdditive) {
       if (hit && wasSelected) this.#store.toggleSelected(hit.id)
       return
     }
-    this.#store.select(hit ? [hit.id] : [])
+    this.#store.select(clickIds)
     const now = performance.now()
     const isDouble = hit?.id === this.#lastTap?.id && now - (this.#lastTap?.at ?? 0) < DOUBLE_TAP_MS
     this.#lastTap = hit && !isDouble ? { id: hit.id, at: now } : null

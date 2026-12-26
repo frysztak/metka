@@ -15,6 +15,14 @@ export class DocumentError extends Error {
 /** `migrations[n]` turns a document of schema version n into version n + 1. */
 const migrations: Record<number, (document: Record<string, unknown>) => Record<string, unknown>> = {
   1: (document) => ({ ...document, border: null }),
+  2: (document) => ({
+    ...document,
+    elements: Array.isArray(document.elements)
+      ? document.elements.map((element: unknown) =>
+          isRecord(element) ? { ...element, groupId: null } : element,
+        )
+      : document.elements,
+  }),
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
