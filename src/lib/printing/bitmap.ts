@@ -92,18 +92,36 @@ export function fitToHead(
   return placeOnCanvas(bitmap, headWidth, base + shift)
 }
 
-/** Turns an upright label bitmap into the raster a driver sends: rotation, then head alignment. */
+/**
+ * Moves the content down by `offsetY` rows, up if negative. The height stays the same, because a longer
+ * raster would run into the next label; what leaves the bitmap is cut off.
+ */
+export function shiftRows(bitmap: Bitmap1, offsetY: number): Bitmap1 {
+  if (offsetY === 0) return bitmap
+  const { width, height, stride, data } = bitmap
+  const out = createBitmap(width, height)
+  const rows = Math.max(0, height - Math.abs(offsetY))
+  const from = Math.max(0, -offsetY) * stride
+  if (rows > 0)
+    out.data.set(data.subarray(from, from + rows * stride), Math.max(0, offsetY) * stride)
+  return out
+}
+
+/** Turns an upright label bitmap into the raster a driver sends: rotation, head alignment, shifts. */
 export function prepareBitmap(
   bitmap: Bitmap1,
   capabilities: DriverCapabilities,
   settings: PrintSettings = {},
 ): Bitmap1 {
-  return fitToHead(
+  const { dpi } = capabilities
+  const fitted = fitToHead(
     rotateBitmap(bitmap, capabilities.rotation),
     capabilities.headWidthDots,
     settings.headAlignment ?? capabilities.headAlignment,
-    mmToDots(settings.offsetXMm ?? 0, capabilities.dpi),
+    mmToDots(settings.offsetXMm ?? 0, dpi),
   )
+  if (settings.mediaType === 'continuous') return fitted
+  return shiftRows(fitted, mmToDots(settings.offsetYMm ?? 0, dpi))
 }
 
 /** Splits a bitmap into horizontal bands of at most `maxRows` rows. The bands share its memory. */

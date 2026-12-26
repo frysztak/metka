@@ -253,7 +253,12 @@ describe('printers', () => {
   test('remembers a corrected model and the position of the roll', async () => {
     const { caller } = setup()
     const { id } = await caller.printers.upsert({ ...m220, bluetoothId: 'a' })
-    await caller.printers.updateSettings({ id, headAlignment: 'right', offsetXMm: -1.5 })
+    await caller.printers.updateSettings({
+      id,
+      headAlignment: 'right',
+      offsetXMm: -1.5,
+      offsetYMm: 0.6,
+    })
     const tuning = {
       finishInterrupted: false,
       ignoreStatus: true,
@@ -279,6 +284,7 @@ describe('printers', () => {
       driverId: 'phomemo-m110',
       headAlignment: 'right',
       offsetXMm: -1.5,
+      offsetYMm: 0.6,
       bluetoothIds: ['a'],
     })
   })

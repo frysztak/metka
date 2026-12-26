@@ -7,12 +7,15 @@ import {
   fitToHead,
   getDot,
   mmToDots,
+  prepareBitmap,
   type RgbaImage,
   rotateBitmap,
   setDot,
+  shiftRows,
   sliceRows,
 } from './bitmap'
 import { rasterize, toGrayscale } from './dither'
+import { phomemoM220 } from './drivers/phomemo-m'
 import { createTestPattern } from './test-pattern'
 
 /** "#" is black, anything else white. */
@@ -82,6 +85,28 @@ describe('bitmap', () => {
     expect(toRows(fitToHead(bitmap, 4, 'none'))).toEqual(['.##.'])
     expect(toRows(fitToHead(bitmap, 4, 'left'))).toEqual(['#.##'])
     expect(toRows(fitToHead(bitmap, 4, 'right'))).toEqual(['##.#'])
+  })
+
+  test('shifts rows without changing the height', () => {
+    const bitmap = fromRows('#..', '.#.', '..#')
+    expect(toRows(shiftRows(bitmap, 1))).toEqual(['...', '#..', '.#.'])
+    expect(toRows(shiftRows(bitmap, -1))).toEqual(['.#.', '..#', '...'])
+    expect(toRows(shiftRows(bitmap, 5))).toEqual(['...', '...', '...'])
+    expect(toRows(shiftRows(bitmap, -5))).toEqual(['...', '...', '...'])
+    expect(shiftRows(bitmap, 0)).toBe(bitmap)
+  })
+
+  test('applies both shifts in the raster of the printer', () => {
+    const { capabilities } = phomemoM220
+    const label = createBitmap(320, 240)
+    setDot(label, 4, 4)
+    const shifts = { offsetXMm: 0.35, offsetYMm: 0.6 }
+    const gap = prepareBitmap(label, capabilities, { ...shifts, mediaType: 'gap' })
+    expect([gap.width, gap.height]).toEqual([576, 240])
+    expect(getDot(gap, 256 + 4 + 3, 4 + 5)).toBe(true)
+    // Continuous media have no edge to line up with, and the end must not be cut off.
+    const tape = prepareBitmap(label, capabilities, { ...shifts, mediaType: 'continuous' })
+    expect(getDot(tape, 256 + 4 + 3, 4)).toBe(true)
   })
 
   test('slices rows', () => {

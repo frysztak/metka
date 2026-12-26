@@ -46,7 +46,7 @@ export type {
   PrintWarning,
 } from './job'
 export { LOW_BATTERY_PERCENT } from './job'
-export { DRIVER_CONFIG_LIMITS, MAX_COPIES, TUNING_LIMITS } from './limits'
+export { DRIVER_CONFIG_LIMITS, MAX_COPIES, MAX_OFFSET_Y_MM, TUNING_LIMITS } from './limits'
 export { startTimer } from './timer'
 export { withAbort } from './util'
 export { createTestPattern } from './test-pattern'

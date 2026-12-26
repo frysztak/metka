@@ -58,5 +58,13 @@ export const migrations: readonly EmbeddedMigration[] = [
     "statements": [
       "ALTER TABLE `printers` ADD `finish_interrupted` integer DEFAULT true NOT NULL;"
     ]
+  },
+  {
+    "tag": "0006_printer_offset_y",
+    "createdAt": 1798278442753,
+    "hash": "b4c058df26df280fc8d727c8308f58d79e39930708497d64c520841999f170ed",
+    "statements": [
+      "ALTER TABLE `printers` ADD `offset_y_mm` real;"
+    ]
   }
 ]

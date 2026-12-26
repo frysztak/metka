@@ -17,6 +17,7 @@ function getPrintSettings(
     mediaType: capabilities.mediaTypes.includes(mediaType) ? mediaType : capabilities.mediaTypes[0],
     headAlignment: printer.headAlignment ?? undefined,
     offsetXMm: printer.offsetXMm ?? undefined,
+    offsetYMm: printer.offsetYMm ?? undefined,
   }
 }
 
@@ -70,6 +71,7 @@ export function createTestSpec(
       // Dot 0 of the ruler has to be dot 0 of the head, whatever is set.
       headAlignment: 'left',
       offsetXMm: 0,
+      offsetYMm: 0,
     },
     ignoreMediaMismatch: true,
     roll: printer.roll,

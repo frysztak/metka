@@ -40,6 +40,7 @@ const printer: SavedPrinter = {
   speed: null,
   headAlignment: null,
   offsetXMm: null,
+  offsetYMm: null,
   ignoreStatus: false,
   bleChunkSize: null,
   bleChunkDelayMs: null,

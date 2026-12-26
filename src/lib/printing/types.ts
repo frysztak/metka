@@ -72,6 +72,11 @@ export interface PrintSettings {
   headAlignment?: HeadAlignment
   /** Fine-tuning, positive moves the print right (as seen in the raster). */
   offsetXMm?: number
+  /**
+   * Fine-tuning along the feed, positive moves the print towards the end that comes out last. Ignored
+   * on continuous media, which have no edge to line up with.
+   */
+  offsetYMm?: number
 }
 
 export interface EncodeJob {

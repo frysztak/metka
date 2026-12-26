@@ -11,5 +11,8 @@ export const TUNING_LIMITS = {
   copyDelayMs: { min: 0, max: 10_000 },
 } as const
 
+/** Along the feed, either way: enough for a printer that misjudges the gap, not for a wrong label size. */
+export const MAX_OFFSET_Y_MM = 10
+
 /** Of one job: more than fit on any roll these printers take. Mostly protects from typing errors. */
 export const MAX_COPIES = 500

@@ -2,7 +2,7 @@ import { desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { createId } from '@/lib/id'
 import { labelDefinitionSchema, nameSchema } from '@/lib/label'
-import { DRIVER_CONFIG_LIMITS, TUNING_LIMITS } from '@/lib/printing/limits'
+import { DRIVER_CONFIG_LIMITS, MAX_OFFSET_Y_MM, TUNING_LIMITS } from '@/lib/printing/limits'
 import { headAlignments, printers, printSpeeds, transportKinds } from '@/server/db/schema'
 import { notFound, orNotFound } from '../errors'
 import { publicProcedure, router } from '../init'
@@ -48,6 +48,7 @@ const settingsInput = z.object({
   speed: z.enum(printSpeeds).nullable().optional(),
   headAlignment: z.enum(headAlignments).nullable().optional(),
   offsetXMm: z.number().min(-100).max(100).nullable().optional(),
+  offsetYMm: z.number().min(-MAX_OFFSET_Y_MM).max(MAX_OFFSET_Y_MM).nullable().optional(),
   ignoreStatus: z.boolean().optional(),
   bleChunkSize: intWithin(TUNING_LIMITS.chunkSize).nullable().optional(),
   bleChunkDelayMs: intWithin(TUNING_LIMITS.chunkDelayMs).nullable().optional(),

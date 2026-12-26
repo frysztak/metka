@@ -23,7 +23,13 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { formatLength, LIMITS, parseLength, toDisplayUnit, formatNumber } from '@/lib/label'
 import { getMediaTypeName } from '@/lib/label/names'
-import { dotsToMm, type HeadAlignment, type PrinterDriver, TUNING_LIMITS } from '@/lib/printing'
+import {
+  dotsToMm,
+  type HeadAlignment,
+  MAX_OFFSET_Y_MM,
+  type PrinterDriver,
+  TUNING_LIMITS,
+} from '@/lib/printing'
 import { useSettings } from '@/lib/use-settings'
 import { cn } from '@/lib/utils'
 import { m } from '@/paraglide/messages'
@@ -294,6 +300,7 @@ function ModelField(props: {
       speed: null,
       headAlignment: null,
       offsetXMm: null,
+      offsetYMm: null,
     })
   }
   return (
@@ -507,15 +514,6 @@ function PositionFields(props: {
     starts && rollMm !== null
       ? `${Math.round(starts[alignment])}–${Math.round(Math.min(headMm, starts[alignment] + rollMm))}`
       : null
-  const [offset, setOffset] = useState(() =>
-    formatNumber(toDisplayUnit(printer.offsetXMm ?? 0, settings.units), getLocale()),
-  )
-  const commitOffset = () => {
-    const mm = parseSignedLength(offset, settings.units)
-    const next = mm === null ? (printer.offsetXMm ?? 0) : Math.min(100, Math.max(-100, mm))
-    setOffset(formatNumber(toDisplayUnit(next, settings.units), getLocale()))
-    if (next !== (printer.offsetXMm ?? 0)) void saveSettings(printer, { offsetXMm: next })
-  }
   const canPrint = view.state === 'connected' && !isBusy
 
   return (
@@ -551,22 +549,21 @@ function PositionFields(props: {
               : m.printers_position_step_no_roll()}
         </li>
         <li>{m.printers_position_step_offset()}</li>
+        <li>{m.printers_position_step_offset_feed()}</li>
       </ol>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-offset`} className="text-[13px] font-medium">
-            {m.printers_offset({ unit: settings.units })}
-          </Label>
-          <Input
-            id={`${id}-offset`}
-            value={offset}
-            autoComplete="off"
-            className="w-28 max-md:h-11"
-            onChange={(event) => setOffset(event.target.value)}
-            onBlur={commitOffset}
-            onKeyDown={(event) => event.key === 'Enter' && commitOffset()}
-          />
-        </div>
+        <OffsetField
+          label={m.printers_offset({ unit: settings.units })}
+          valueMm={printer.offsetXMm ?? 0}
+          maxMm={100}
+          onCommit={(offsetXMm) => void saveSettings(printer, { offsetXMm })}
+        />
+        <OffsetField
+          label={m.printers_offset_feed({ unit: settings.units })}
+          valueMm={printer.offsetYMm ?? 0}
+          maxMm={MAX_OFFSET_Y_MM}
+          onCommit={(offsetYMm) => void saveSettings(printer, { offsetYMm })}
+        />
         <Button
           variant="outline"
           className="max-md:h-11"
@@ -580,6 +577,45 @@ function PositionFields(props: {
         <p className="text-[13px] text-muted-foreground">{m.printers_test_needs_connection()}</p>
       )}
     </section>
+  )
+}
+
+/** A distance in either direction, saved when the field is left. */
+function OffsetField(props: {
+  label: string
+  valueMm: number
+  /** In both directions. */
+  maxMm: number
+  onCommit: (mm: number) => void
+}) {
+  const { label, valueMm, maxMm, onCommit } = props
+  const { settings } = useSettings()
+  const id = useId()
+  const format = (mm: number) => formatNumber(toDisplayUnit(mm, settings.units), getLocale())
+  const [text, setText] = useState(() => format(valueMm))
+  const commit = () => {
+    // The text is rounded, so an untouched one must not replace the exact value.
+    if (text === format(valueMm)) return
+    const mm = parseSignedLength(text, settings.units)
+    const next = mm === null ? valueMm : Math.min(maxMm, Math.max(-maxMm, mm))
+    setText(format(next))
+    if (next !== valueMm) onCommit(next)
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id} className="text-[13px] font-medium">
+        {label}
+      </Label>
+      <Input
+        id={id}
+        value={text}
+        autoComplete="off"
+        className="w-28 max-md:h-11"
+        onChange={(event) => setText(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => event.key === 'Enter' && commit()}
+      />
+    </div>
   )
 }
 

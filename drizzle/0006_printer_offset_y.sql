@@ -1,0 +1,1 @@
+ALTER TABLE `printers` ADD `offset_y_mm` real;

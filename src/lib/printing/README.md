@@ -179,7 +179,8 @@ A new kind of connection extends `BaseTransport` (`open`, `close`, `writeChunk`)
 1. Print a ruler over the whole head:
    `connection.print({ bitmap: createTestPattern(576, 240, 203), settings: { headAlignment: "left" } })`
 2. Read off which millimetres are on the label. On a 40 mm roll, about 16–56 means `center`, about 32–72 means `right`.
-   Correct small offsets with `offsetXMm`.
+   Correct small offsets with `offsetXMm`, and along the feed with `offsetYMm`. Print several labels first: a shift
+   removes a constant error, not the variation from label to label.
 3. Open the cover, take out the roll and watch `connection.getSnapshot().status` after `refreshStatus()`.
 
 ## Tests
